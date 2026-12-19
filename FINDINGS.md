@@ -89,7 +89,19 @@ check_keycard_log(Ballroom) → 2,511-char unfiltered CSV, then a 96 s turn
 that ended in prose with no `accuse`. Graded `no_accusation`, 144 s.
 Turns (input / output tokens): 765/373, 1,974/785, **3,230/2,644**.
 Sentry issue **PYTHON-2, "Detective named the culprit but never called
-accuse"**: the final text named Mrs. Hester Pike. Reproduces run 3.
+accuse"**. ~~The final text named Mrs. Hester Pike. Reproduces run 3.~~
+
+**Correction (2026-12-19):** wrong, and the issue title is wrong too. Read
+from the span while taking screenshots: the final text ends "**Answer:**
+Lady Beatrice Ashworth", the red herring. Mrs. Pike appears only in "Other
+suspects (Dr. Leclerc, Colonel Vance, Mr. Quill, and Mrs. Pike) were not in
+the Ballroom". `classify_failure` matched the culprit's surname anywhere in
+the text, so it filed a wrong answer as "named the culprit". Same harness and
+model as run 3, a different answer: run 3 (untraced) named Pike, run 4
+(traced) named Ashworth. Both stopped without `accuse`. The classifier now
+reads only the conclusion (`named_in_conclusion`, with a regression test) and
+has a separate mode, "named the wrong suspect and never called accuse".
+PYTHON-2 keeps its old, wrong title, because past events aren't re-grouped.
 
 ### Run 5: veteran · trace `d1d6deb1e4e347db84fac659a23cac16`
 
@@ -154,8 +166,9 @@ Wrong on both counts: **Lady Beatrice Ashworth (the red herring) with the
   With 16k it thought for 45 s, wrote 1,156 and kept calling tools. The
   prompt cache never reset (every turn reused the previous prompt). One run,
   so this supports the overflow hypothesis without proving it.
-- A bigger window didn't make it a better detective. It stopped writing the
-  right answer in prose and started *acting* on a wrong one.
+- A bigger window didn't make it a better detective. It stopped answering in
+  prose and started *acting* on a wrong one. (This used to say "the right
+  answer in prose"; only untraced run 3 had that. See the run 4 correction.)
 - **Harness bug found in this trace:** `accuse` checked the weapon against
   every item in the case, including the two scene samples, so "ash sample"
   was accepted as a murder weapon. Fixed: `accuse` now accepts only weapons
@@ -190,7 +203,7 @@ weapon, red-herring suspect). 361 s, 9 turns, 10 tool calls, 0 errors,
 
 | run | window | profile | outcome | failure mode |
 |---|---|---|---|---|
-| 4 | 4k | rookie | no accusation | named the culprit, never called accuse |
+| 4 | 4k | rookie | no accusation | filed as "named the culprit"; actually named the red herring (see correction) |
 | 5 | 4k | veteran | wrong both | accused a suspect it never questioned |
 | 6 | 16k | rookie | wrong both | red herring + "ash sample" (bug, fixed) |
 | 7 | 16k | veteran | wrong man | red herring, against the lab evidence |
@@ -233,6 +246,11 @@ seed. All runs after the `accuse` weapon fix.
   from, and it's the failure the `schemas` fix exists for (the veteran gets
   a weapon list in the schema and had 0 errors). Confirm per case in Sentry:
   the rookie traces' red spans should be mostly `execute_tool accuse`.
+  **Checked in Sentry (2026-12-19), trace `3f2f4df0…`:** the traced seed 104
+  run differs from the replay. 30 tool calls: 4 ok, then 26 `accuse` errors,
+  all `accuse(Mr. Silas Crane, …)` (the red herring) with "fire irons" ×7,
+  "set of fire irons" ×10, "a set of fire irons" ×9, each a bare KeyError.
+  The post uses the traced run.
 - Caveat on these runs: since the `accuse` fix, a rookie can no longer
   "solve" its way out by naming a lab sample as the weapon, so its failure
   is now always running out of turns.
@@ -371,3 +389,29 @@ Every `accuse` span, read from Sentry (span query per trace):
   105, 108 (and part of 106): the detective was accusing before any lab work.
 
 Chart: `assets/comparison-crosscheck.png`.
+
+## 2026-12-19 · rookie on case 7 again, traced (qwen3:8b, 4k window)
+
+Checking the post's "named the killer" claim, since the traced run 4 turned
+out to name the red herring. Same setup as runs 3 and 4. Planned 5 reruns;
+stopped after 2 because the laptop was running hot.
+`results/rookie-case7-4k-repeat.jsonl`, env development.
+
+| Run | Traced | Tool calls | Final text | Called accuse? |
+|---|---|---|---|---|
+| 3 | no | 2 | "The killer is **Mrs. Hester Pike**" (the killer) | no |
+| 4 | `97048c2c` | 2 | "**Answer:** Lady Beatrice Ashworth" (red herring) | no |
+| rerun 1 | `ff6e311f` | 1 | no answer: 5,266 tokens of reasoning, finish `stop` | no |
+| rerun 2 | `8b31b094` | 1 | "**Final Answer:** \boxed{Lady\ Beatrice}" (red herring) | no |
+
+So, in 4 runs: the rookie never called `accuse`. It named the killer once,
+in the one run that wasn't traced. It named the red herring twice and nobody
+once. Every traced run's final turn went past the 4k window
+(2,021 in + 5,266 out; 2,021 + 2,775; 3,230 + 2,644).
+
+The classifier missed rerun 2 too: it filed it as `gave_up` because the
+answer used only the first name. `named_in_conclusion` now matches any
+part of a name (test added). Sentry issues already filed keep their
+fingerprints: PYTHON-2 (run 4) and rerun 2's `gave_up` event are both
+mislabeled; the correct label for both is "named the wrong suspect and never
+called accuse".

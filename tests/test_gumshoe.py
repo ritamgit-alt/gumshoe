@@ -293,3 +293,19 @@ def test_raw_lab_passes_the_bench_results_through() -> None:
                          {"item": "victim's clothing", "request": "silk cord fibres?"}).content
         fabric = case.suspects[case.culprit].fabric
         assert ("verbatim from the lab bench" in out and f"Foreign fibres: {fabric}" in out) == expect
+
+
+def test_named_in_conclusion_reads_the_answer_not_every_mention() -> None:
+    from gumshoe.agent import named_in_conclusion
+    case = generate(7)
+    pike, ashworth = case.culprit, case.red_herring
+    p, a = pike.split()[-1], ashworth.split()[-1]
+    # The traced rookie run (97048c2c): ruled the killer out, answered the red herring.
+    text = (f"Other suspects (Dr. Leclerc and Mrs. {p}) were not in the Ballroom.\n\n"
+            f"**Answer:** Lady Beatrice {a}.")
+    assert named_in_conclusion(case, text) == ashworth
+    assert named_in_conclusion(case, f"**Answer:** The killer is **Mrs. Hester {p}**.") == pike
+    assert named_in_conclusion(case, "I need more evidence before I decide.") is None
+    # Traced rerun 8b31b094: first name only, LaTeX-boxed.
+    first = ashworth.split()[1]
+    assert named_in_conclusion(case, f"**Final Answer:**  \\boxed{{Lady\\ {first}}}") == ashworth
