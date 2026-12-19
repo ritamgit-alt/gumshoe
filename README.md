@@ -17,44 +17,48 @@ so you can open Sentry, filter to failed cases, and read exactly where the
 detective went wrong: which tool call, which lab run, which wasted turn.
 
 ```
-case 0107: The Velvet Hour                        gumshoe.case  (graded)
+case 0107: The Broken Clock                       gumshoe.case  (graded)
 └── invoke_agent Detective                        gen_ai.invoke_agent
-    ├── chat claude-opus-5-5                      gen_ai.chat
+    ├── chat qwen3-8b-16k                         gen_ai.chat
     ├── execute_tool interrogate                  gen_ai.execute_tool
     ├── execute_tool send_to_lab
     │   └── invoke_agent Forensics Lab            nested agent
-    │       ├── chat claude-haiku-5-5
+    │       ├── chat qwen3-8b-16k
     │       └── execute_tool run_assay
     └── execute_tool accuse
 ```
 
 ## Quick start
 
+Every result in this repo was produced with a free local model, `qwen3:8b`
+through [Ollama](https://ollama.com). No API key or paid account is needed.
+
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env        # paste your SENTRY_DSN (and SENTRY_ORG for trace links)
-ant auth login              # or set ANTHROPIC_API_KEY
-python -m gumshoe solve --seed 7
-```
 
-No keys yet? `python -m gumshoe solve --provider oracle` runs a scripted
-detective that already knows the answer. It checks the plumbing and sends
-nothing to Sentry.
-
-### Open-weight models
-
-Any tool-calling model served through an OpenAI-compatible endpoint works:
-
-```bash
 ollama pull qwen3:8b
 # Ollama loads models with a 4,096-token window by default, and the model's
 # thinking counts against it (check with `ollama ps`). The experiments here use
 # a 16k copy of the model, which needs no server restart:
 printf 'FROM qwen3:8b\nPARAMETER num_ctx 16384\n' > Modelfile.qwen3-16k
 ollama create qwen3-8b-16k -f Modelfile.qwen3-16k
-python -m gumshoe solve --provider ollama --model qwen3-8b-16k
+
+python -m gumshoe solve --provider ollama --model qwen3-8b-16k --seed 7 -v
 ```
+
+No model or keys yet? `python -m gumshoe solve --provider oracle` runs a scripted
+detective that already knows the answer. It checks the plumbing and sends
+nothing to Sentry.
+
+### Other backends
+
+The backend layer also has paths for any OpenAI-compatible endpoint
+(`--provider openai`) and for the Anthropic API (`--provider anthropic`, with
+`ant auth login` or `ANTHROPIC_API_KEY`). Neither was used for the results
+here. The `cache` and `cheap_lab` fixes only do anything on the Anthropic
+backend; on Ollama they leave the run unchanged.
 
 Why the window matters, as seen in the traces: FINDINGS.md, "The context
 window shows up in the token counts".
@@ -82,8 +86,8 @@ turns on seven fixes. Toggle any single one to measure it on its own
 | `concise` | tools return raw dumps (estate inventories, full transcripts, an unfiltered keycard CSV) | only the facts |
 | `schemas` | free-form string params, exact-match lookups, errors like `KeyError('Pike')` | `enum` + `strict` schemas, forgiving matching, errors that list valid values |
 | `memo` | a repeated call runs again; a repeated `send_to_lab` spins up a whole new lab agent | answered from the detective's notebook |
-| `cache` | no prompt caching | top-level `cache_control` (Claude) |
-| `cheap_lab` | the lab runs on the detective's model | the lab runs on `claude-haiku-5-5` at low effort |
+| `cache` | no prompt caching | top-level `cache_control` (Anthropic backend only) |
+| `cheap_lab` | the lab runs on the detective's model | the lab moves to a smaller model at low effort (Anthropic backend only) |
 | `nudge` | if the detective stops talking without accusing, the case is lost | the Chief Inspector rings (up to twice) |
 | `diligence` | the first accusation is final | the first accusation is pushed back if the weapon was never found or some alibis were never heard; insisting goes through |
 
