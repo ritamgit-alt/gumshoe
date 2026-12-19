@@ -1,0 +1,6 @@
+sentry-sdk>=3.1
+anthropic>=2.22
+openai>=3.70
+rich>=13.9
+python-dotenv>=1.0
+pytest>=8

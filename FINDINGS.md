@@ -1,0 +1,373 @@
+# Findings log
+
+Real observations from real runs, in the order they happened. Raw terminal
+output is in `runs/`. These runs were made **before** Sentry was connected
+(no DSN), so they are not in Sentry yet. Re-run the same seeds with
+`SENTRY_DSN` set to get the traces and screenshots. The model is sampled, so
+a re-run may not fail the same way; describe what *your* Sentry traces show.
+
+## 2026-12-17 · qwen3:8b (Ollama, local) · case 7 "The Final Toast"
+
+Truth: Mrs. Hester Pike with the crystal decanter (hidden in the Library).
+Red herring: Lady Beatrice Ashworth, logged entering the Ballroom (the murder
+room) at 9:00 PM, half an hour before the murder.
+
+### Run 1: veteran v1 (all fixes then existing; no `diligence`)
+
+- **Outcome: wrong on both counts.** Accused Ashworth with the ceremonial dagger.
+- 7 detective turns, 8 tool calls, 0 errors, 0 repeats, 1 lab run, 200 s.
+- Interrogated **1 of 5** suspects (Ashworth only) before accusing.
+- **Never found the weapon it named.** The dagger was in the Wine Cellar,
+  which it never inspected. It also doesn't fit the wound (a stab weapon for
+  a blunt blow). It picked the dagger from the `enum` that the `schemas` fix
+  puts in the `accuse` tool definition. **The fix that removes broken tool
+  calls also hands the model a menu of every weapon in the house.**
+- Tokens: in 8,708 (Ollama prefix cache reused 7,013), out 5,803. Output was
+  almost all thinking; the final turn alone took 62.7 s and 1,885 tokens.
+
+Fix added from this trace: **`diligence`**. The first `accuse` is pushed back
+("The Chief Inspector won't sign the warrant yet…") if the weapon was never
+found in a room or some suspects were never heard. A second `accuse`
+goes through. Reasoning capture was also added to the chat spans
+(`reasoning` parts in `gen_ai.output.messages`) so Sentry shows the thinking.
+
+### Run 2: veteran v2 (with `diligence`)
+
+- **Outcome: wrong man.** Accused Ashworth with the **crystal decanter**: the
+  weapon is now right.
+- 11 detective turns, 12 tool calls, 1 lab run, 462 s.
+- The pushback fired once ("nobody has seen the crystal decanter tonight…;
+  you haven't heard the alibis of …"). The detective then interrogated Mrs.
+  Pike (the real killer), read two more keycard logs, searched the Wine
+  Cellar and sent the ash to the lab. It still never questioned the other
+  three suspects, and it insisted on Ashworth.
+- **Anchoring, visible in the reasoning:** every one of the 11 thinking blocks
+  restates "the keycard log shows Lady Beatrice was there at 9 PM" near the
+  top. Pike's interview said Turkish cigarettes; the lab then said the ash is
+  Turkish cigarettes. The detective had both facts in context and didn't
+  connect them.
+- Tokens: in 15,942 (cached 14,915), **out 13,567**. Thinking-heavy turns
+  ran 50–71 s each. Latency is dominated by output (thinking) tokens, not
+  by tools.
+
+### Run 3: rookie
+
+- **Outcome: no accusation. The killer walks, even though the detective named her.**
+- Only 3 detective turns and 2 tool calls (`inspect_room` Ballroom, then
+  `check_keycard_log` Ballroom), 148 s. On the third turn, after 3,006 output
+  tokens of thinking, it answered in plain text: "**Answer:** The killer is
+  **Mrs. Hester Pike**, the housekeeper…" and stopped without calling
+  `accuse`. Finish reason `stop`, no tool call, so the case was graded
+  `no_accusation`.
+- The rookie's `check_keycard_log` ignored the room filter and returned the
+  whole house's log plus 40 maintenance rows (2,511 chars). That raw dump
+  contained more of the evening than the veteran's one-room view. Whether it
+  *helped* the right guess (or the guess came from "jammed with a hairpin" →
+  a woman → the housekeeper) is visible only in the full reasoning, which the
+  terminal truncated. With Sentry connected, it's in the chat span's
+  `gen_ai.output.messages`.
+- Input tokens: 765 → 1,974 → 3,230 over three calls. One raw dump nearly
+  doubled the context. (Correction, see the Sentry runs below: counting the
+  output too, the last turn did go past the 4,096 window.)
+- This is the failure the `nudge` fix targets (rookie has it off).
+
+### So far, in one sentence
+
+The rookie had the right answer and never said it through the tool; the
+veteran said it through the tool and had the wrong answer. Same case, same
+model.
+
+## 2026-12-17 · same model and case, now traced in Sentry
+
+Environment `development`, release `gumshoe@0.1.0`. Transcripts in
+`runs/sentry_seed7_*_qwen3.txt`.
+
+### Run 4: rookie · trace `97048c2cd043420891ceb5b190cded51`
+
+Same result as run 3: inspect_room(Ballroom) → 3,622-char inventory,
+check_keycard_log(Ballroom) → 2,511-char unfiltered CSV, then a 96 s turn
+that ended in prose with no `accuse`. Graded `no_accusation`, 144 s.
+Turns (input / output tokens): 765/373, 1,974/785, **3,230/2,644**.
+Sentry issue **PYTHON-2, "Detective named the culprit but never called
+accuse"**: the final text named Mrs. Hester Pike. Reproduces run 3.
+
+### Run 5: veteran · trace `d1d6deb1e4e347db84fac659a23cac16`
+
+Wrong on both counts: **Dr. Ambrose Leclerc with the ceremonial dagger**
+(truth: Mrs. Hester Pike, crystal decanter). 408 s, 10 turns, 9 tool calls,
+0 errors, **0 lab runs**.
+
+- Path: keycard(Ballroom) → interrogate(Ashworth) → keycard(Conservatory,
+  no reader) → keycard(Wine Cellar: Leclerc at 10:00) → inspect(Wine Cellar:
+  dagger) → a 119 s turn ending in prose → nudge → accuse(Leclerc, dagger) →
+  diligence pushback → interrogate(Pike) → keycard(Kitchen) →
+  accuse(Leclerc, dagger) again, which the pushback rules accept.
+- It questioned Pike *after* the pushback and was told "grey wool,
+  left-handed, Turkish cigarettes", but it never sent anything to the lab,
+  so it never learned that the fibres and ash at the scene match exactly
+  that. The deciding evidence was one tool call away.
+- It never questioned Leclerc. Sentry issue **PYTHON-3, "Detective accused
+  a suspect it never questioned"**.
+- The diligence fix worked as designed (it made the agent question Pike)
+  and still didn't change the verdict, because the agent can insist.
+
+### The context window shows up in the token counts
+
+Ollama loaded qwen3:8b with a 4,096-token window (`ollama ps`). The window
+holds the prompt **and** the generated tokens, thinking included. In run 5:
+
+| turn | input | cached | output | input + output |
+|---|---|---|---|---|
+| 5 | 1,215 | 1,135 | 709 | 1,924 |
+| 6 | 1,257 | 1,215 | **3,539** | **4,796** |
+| 7 | 1,830 | **4** | 740 | 2,570 |
+| 7→8 | 1,982 | 1,830 | **2,559** | **4,541** |
+| 9 | 2,073 | **4** | 686 | 2,759 |
+
+Each time a turn's input + output went past 4,096, the next turn's prompt
+cache dropped to 4 tokens. Every other turn reused the previous prompt.
+That's consistent with Ollama shifting the context mid-generation.
+
+Of the three turns that overflowed (rookie turn 3, veteran turns 6 and 8),
+two ended in prose instead of a tool call. **Hypothesis, not yet shown:**
+the overflow, not the harness, is why qwen3 stops calling tools.
+Test: rerun both profiles with a larger window and compare.
+
+## Same case, 16k window (`qwen3-8b-16k`: qwen3:8b with `num_ctx 16384`)
+
+### Run 6: rookie · trace `570de96a6b8c43f89fc078d84a2578cf`
+
+Wrong on both counts: **Lady Beatrice Ashworth (the red herring) with the
+"ash sample"**. 236 s, 6 turns, 6 tool calls, 2 errors, 0 lab runs.
+
+| turn | input | output | what it did |
+|---|---|---|---|
+| 1 | 765 | 435 | inspect_room(Ballroom) |
+| 2 | 1,974 | 748 | check_keycard_log(Ballroom) |
+| 3 | 3,230 | 1,156 | interrogate(Ashworth) |
+| 4 | 3,648 | 1,699 | accuse(Ashworth, "hairpin") → KeyError |
+| 5 | 3,754 | 1,092 | the same call again → KeyError |
+| 6 | 3,865 | 1,096 | accuse(Ashworth, "ash sample") → accepted |
+
+- **Turn 3 is the comparison.** Same 3,230-token input as runs 3 and 4. With
+  a 4k window it thought for 96 s, wrote 2,644 tokens and stopped in prose.
+  With 16k it thought for 45 s, wrote 1,156 and kept calling tools. The
+  prompt cache never reset (every turn reused the previous prompt). One run,
+  so this supports the overflow hypothesis without proving it.
+- A bigger window didn't make it a better detective. It stopped writing the
+  right answer in prose and started *acting* on a wrong one.
+- **Harness bug found in this trace:** `accuse` checked the weapon against
+  every item in the case, including the two scene samples, so "ash sample"
+  was accepted as a murder weapon. Fixed: `accuse` now accepts only weapons
+  (`tests/test_gumshoe.py::test_evidence_is_not_a_weapon`). Runs before the
+  fix can show this; runs after it can't.
+- The rookie's bare `KeyError('hairpin')`, twice, is the failure the
+  `schemas` fix targets: the error doesn't say what's valid, so it retried
+  the same call.
+
+### Run 7: veteran · trace `97a41aeb8bc0482f8af7809cbbb38aa2`
+
+Wrong man: **Lady Beatrice Ashworth with the crystal decanter** (right
+weapon, red-herring suspect). 361 s, 9 turns, 10 tool calls, 0 errors,
+1 lab run. Sentry should file it as "Detective accused the red herring".
+
+- First run that used the lab: send_to_lab(ash sample) → "consistent with
+  Turkish cigarettes". Then interrogate(Ashworth) → "cherry pipe tobacco".
+- accuse(Ashworth, decanter) → pushback: nobody has found the decanter, and
+  three suspects unheard. It questioned Pike ("Turkish cigarettes") and
+  checked the Kitchen log, then accused Ashworth again.
+- **Anchoring, now with the contradiction in hand.** It held the lab result
+  saying Turkish cigarettes and both suspects' habits, and accused the one
+  who smokes a pipe. Ashworth's 9:00 PM Ballroom keycard entry, its first
+  tool result, decided the case. Why it set the ash aside is in the
+  reasoning on the last chat spans in Sentry.
+- The weapon was right without being found: it inferred "heavy blow" →
+  decanter from the list in the schema.
+- No overflow this run: the largest turn was 1,288 + 2,007 = 3,295 tokens,
+  under even the 4k window, and the cache never reset.
+
+### After runs 4–7
+
+| run | window | profile | outcome | failure mode |
+|---|---|---|---|---|
+| 4 | 4k | rookie | no accusation | named the culprit, never called accuse |
+| 5 | 4k | veteran | wrong both | accused a suspect it never questioned |
+| 6 | 16k | rookie | wrong both | red herring + "ash sample" (bug, fixed) |
+| 7 | 16k | veteran | wrong man | red herring, against the lab evidence |
+
+qwen3:8b hasn't solved case 7 in seven tries. The harness fixes changed
+*how* it fails; they didn't make it solve the case. Next: batches over
+many seeds, and a stronger model, to separate the harness from the model.
+
+## 2026-12-17 · batch: qwen3-8b-16k, seeds 100–104, both profiles
+
+Environment `bench` in Sentry, results in `results/qwen3-16k.jsonl`,
+chart in `assets/comparison-qwen3-8b.png`. Runs alternate rookie/veteran per
+seed. All runs after the `accuse` weapon fix.
+
+| seed | profile | outcome | failure mode | turns | tool errors | lab | input tokens | secs | trace |
+|---|---|---|---|---|---|---|---|---|---|
+| 100 | rookie | no_accusation | gave_up | 30 | 25 | 1 | 160,169 | 1070 | `f9cb9b57` |
+| 100 | veteran | wrong_both | wrong_suspect | 10 | 0 | 1 | 14,071 | 334 | `8ab7fcad` |
+| 101 | rookie | no_accusation | gave_up | 30 | 26 | 0 | 157,508 | 1120 | `e63c2cbb` |
+| 101 | veteran | wrong_both | fooled_by_red_herring | 12 | 0 | 1 | 17,173 | 449 | `12945572` |
+| 102 | rookie | no_accusation | gave_up | 30 | 26 | 1 | 150,829 | 905 | `d1c71948` |
+| 102 | veteran | wrong_both | fooled_by_red_herring | 8 | 0 | 1 | 10,586 | 340 | `9314eb2e` |
+| 103 | rookie | no_accusation | gave_up | 30 | 26 | 1 | 148,416 | 1172 | `b0fec0b4` |
+| 103 | veteran | wrong_both | fooled_by_red_herring | 7 | 0 | 0 | 8,643 | 270 | `8799c6d1` |
+| 104 | rookie | no_accusation | gave_up | 30 | 26 | 0 | 158,669 | 1184 | `3f2f4df0` |
+| 104 | veteran | wrong_both | fooled_by_red_herring | 7 | 0 | 1 | 9,125 | 294 | `4e75d251` |
+
+- **Neither profile solved a case (0/5 each).**
+- **Rookie:** every case hit the 30-turn cap with no accusation. Mean 25.8 tool errors out of 30 calls. Median 157,508 input tokens and 1120 s per case.
+- **Veteran:** always reached an accusation, with 0 tool errors, in a median 8 turns, 10,586 input tokens and 334 s. Wrong on both counts every time; **4 of 5 accused the red herring**. The diligence pushback fired once per case and didn't change the verdict.
+- The harness fixes cut input tokens by 15× and time by 3.4× and removed every tool error, but didn't make an 8B model solve cases. Next: qwen3:14b on the same seeds.
+- **What the rookie's errors were.** A 5-minute local replay of seed 104
+  (no Sentry; `runs/replay_seed104_rookie_first5min.txt`): after four noisy
+  tool results it decided on an accusation and called
+  `accuse(Lady Beatrice Ashworth, "cold decanter")`. That isn't a weapon in
+  the case, so it got a bare `KeyError('cold decanter')`, then sent the
+  identical call again. The rookie's error names the bad value but never
+  lists the valid ones, so it has nothing to correct with, and it spends
+  the rest of its 30 turns there. That's where the ~26 errors per case come
+  from, and it's the failure the `schemas` fix exists for (the veteran gets
+  a weapon list in the schema and had 0 errors). Confirm per case in Sentry:
+  the rookie traces' red spans should be mostly `execute_tool accuse`.
+- Caveat on these runs: since the `accuse` fix, a rookie can no longer
+  "solve" its way out by naming a lab sample as the weapon, so its failure
+  is now always running out of turns.
+- Note on the counters: "repeats" stayed at 0 even though the replay shows
+  identical calls. That's by design: `Toolbox.execute` doesn't count repeated
+  `accuse` calls, because the diligence rule lets the agent repeat an
+  accusation to insist. So the rookie's repeated accusations show up as
+  errors, not repeats.
+
+### Batch extended to seeds 105–109 (same setup)
+
+| seed | profile | outcome | failure mode | turns | tool errors | lab | input tokens | secs | trace |
+|---|---|---|---|---|---|---|---|---|---|
+| 105 | rookie | no_accusation | gave_up | 30 | 27 | 1 | 131,508 | 843 | `e41e2532` |
+| 105 | veteran | wrong_suspect | fooled_by_red_herring | 13 | 0 | 1 | 19,496 | 588 | `f962a7f5` |
+| 106 | rookie | no_accusation | gave_up | 30 | 26 | 0 | 165,238 | 1090 | `cedf4915` |
+| 106 | veteran | wrong_suspect | fooled_by_red_herring | 9 | 0 | 1 | 12,048 | 300 | `6ba68015` |
+| 107 | rookie | no_accusation | gave_up | 30 | 27 | 0 | 143,446 | 1024 | `60ce4844` |
+| 107 | veteran | wrong_both | fooled_by_red_herring | 10 | 0 | 0 | 12,381 | 401 | `76a6f4dd` |
+| 108 | rookie | no_accusation | gave_up | 30 | 27 | 0 | 158,010 | 834 | `0a0f7f86` |
+| 108 | veteran | wrong_suspect | fooled_by_red_herring | 8 | 0 | 1 | 10,424 | 366 | `c2fc57a7` |
+| 109 | rookie | no_accusation | gave_up | 30 | 26 | 0 | 162,168 | 1166 | `5f2b8bab` |
+| 109 | veteran | wrong_both | fooled_by_red_herring | 11 | 0 | 1 | 15,483 | 280 | `d89837c6` |
+
+**All 10 seeds (100–109), qwen3-8b-16k:**
+
+| | rookie | veteran |
+|---|---|---|
+| solved | 0 / 10 | 0 / 10 |
+| ended by | 30-turn cap, every case | an accusation, every case |
+| tool errors per case (mean) | 26.2 | 0 |
+| input tokens per case (median) | 157,759 | 12,214 (13× fewer) |
+| seconds per case (median) | 1,080 | 337 (3.2× faster) |
+| accused the red herring | n/a | **9 / 10** |
+| named the right weapon | n/a | 3 / 10 (seeds 105, 106, 108) |
+
+The red-herring rate went from 4/5 to 9/10 with more seeds, so it's the
+veteran's dominant failure, not noise. The red herring is always the person
+placed in the murder room one time slot before the murder, usually by the
+first keycard log the agent reads. Chart: `assets/comparison-qwen3-8b.png`.
+
+## 2026-12-17 · `crosscheck` fix, first case (rest of seeds 101–109 tomorrow)
+
+`veteran+crosscheck` on qwen3-8b-16k, seed 100 · trace `e3b18f3283bf4a89bd96a7ffa501fed4`
+
+Wrong on both counts: accused **Mr. Rupert Hale, the red herring** (culprit:
+Dr. Ambrose Leclerc). 13 turns, 1 lab run, 623 s. The cross-check sent the
+accusation back **3 times**, the cap, and the 4th went through.
+Without the fix (batch above) the same seed accused Lady Ashworth in 10 turns
+and 334 s.
+
+So on this case the detective kept accusing past three refusals and ended
+on the red herring anyway. One case proves nothing either way. To check in the
+trace before drawing conclusions: what each refusal said (no lab evidence?
+suspect never questioned? a trait contradiction?) and whether the detective
+changed suspect between refusals. If it never acts on the refusals, the cap
+of 3 may be too low, or the message may need to say which evidence to fetch.
+
+## 2026-12-18 · why the cross-check didn't work on seed 100
+
+Read the trace's tool spans in Sentry (`e3b18f32…`). In order:
+
+1. inspect_room(Conservatory): the body, fibres, ash, a jammed reader.
+2. check_keycard_log(Conservatory) → "9:00 PM Mr. Rupert Hale". The red herring, first.
+3. interrogate(Hale) → tweed, left-handed, cherry pipe.
+4. accuse(Hale, silk curtain cord) → diligence pushback (weapon never found,
+   four suspects unheard).
+5. interrogate Vance, Ashworth (black silk), Leclerc (black silk; the culprit).
+6. send_to_lab(victim's clothing, **"Check for traces of silk curtain cord
+   fibers."**). Nested inside it:
+   - `run_assay(fibers)` → **"Foreign fibres: black silk."**
+   - the lab agent's report → "foreign black silk fibers on the victim's
+     clothing, **consistent with traces of the silk curtain cord**."
+7. accuse(Hale, cord) → crosscheck: "the fibres on the victim's clothing
+   points to black silk, but Mr. Rupert Hale is dressed in tweed".
+8. check_keycard_log(Ballroom), then **the identical accusation three more
+   times**; the cap let the last one through.
+
+Two findings:
+
+- **The sub-agent told the detective what it wanted to hear.** The bench
+  result was neutral; the lab agent (same 8B model) folded the detective's
+  leading question into its report. Only the nested `run_assay` span shows
+  the raw fact, which is exactly the kind of thing nested agent spans are for.
+- **The detective read the cross-check through the same lens.** "Points to
+  black silk" became "the silk cord". It never changed suspect or weapon, and
+  two questioned suspects (one of them the killer) wore black silk.
+
+Fixes (tests: `test_crosscheck_says_when_an_accusation_repeats`,
+`test_raw_lab_passes_the_bench_results_through`):
+
+- crosscheck messages now say what each finding means about the *killer*
+  ("the foreign fibres … came from the killer's clothes, which were black
+  silk; Mr. Rupert Hale is dressed in tweed"), and say when an accusation is
+  one that was already sent back.
+- New fix `raw_lab`: `send_to_lab` appends the bench's assay results
+  verbatim after the lab agent's write-up.
+
+The seed 100 result above came from the first version, so it's kept apart
+in `results/qwen3-16k-crosscheck-v1.jsonl`. The measurement restarts on all
+10 seeds with `veteran+crosscheck+raw_lab`.
+
+## 2026-12-18 · veteran + crosscheck (v2) + raw_lab, seeds 100–109
+
+`results/qwen3-16k-crosscheck.jsonl`, qwen3-8b-16k, env bench. Compared
+with the plain veteran rows in `results/qwen3-16k.jsonl`.
+
+| | Veteran | + crosscheck + raw_lab |
+|---|---|---|
+| Solved | 0/10 | 0/10 |
+| Accused the real killer | 0/10 | 2/10 (seeds 102, 107; wrong weapon both times) |
+| Accused the red herring | 9/10 | 5/10 (101, 103, 106, 108, 109) |
+| Lab runs per case (mean) | 0.8 | 1.7 |
+| Input tokens (median) | 12,214 | 22,914 |
+| Time per case (median) | 337 s | 650 s |
+| Cache share | 87% | 89% |
+
+Every `accuse` span, read from Sentry (span query per trace):
+
+- Cross-check changed the suspect in 4 cases: 100 (Hale → Ashworth,
+  wrong), 104 (Crane → Wren, wrong), 106 (Fairweather → Hale, wrong), 107
+  (Hale → Moro → **Crane, the killer**). Each switch followed a trait
+  contradiction (ash/smoke).
+- Seed 102's right suspect came from the diligence pushback (Hale → Moro),
+  with 0 cross-checks.
+- 101, 105, 108: got "this is the same accusation that was already sent
+  back" and resubmitted it anyway, up to the cap. The repeat warning didn't
+  work on this model.
+- 103 and 109: the red herring passed with 0 cross-checks. By design: in
+  both cases the herring smokes the same Cuban cigars as the killer, and the
+  detective tested only the ash, so there was no contradiction. A
+  contradiction check can't catch evidence that was never collected. The
+  next step would be a sufficiency check (a finding that rules out the other
+  suspects), not a stricter contradiction check.
+- First refusal was "no scene evidence has been analysed yet" in 101, 104,
+  105, 108 (and part of 106): the detective was accusing before any lab work.
+
+Chart: `assets/comparison-crosscheck.png`.

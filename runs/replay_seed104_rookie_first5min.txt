@@ -1,0 +1,50 @@
+SENTRY_DSN is not set: running without sending traces.
+╭───────────────────────────────────── GUMSHOE · rookie · qwen3-8b-16k ──────────────────────────────────────╮
+│ Case #0104: The Cold Decanter.                                                                             │
+│ Dame Lucinda Grey was found dead in the Study of Ravenscourt at 11:00 PM. The coroner puts the time of     │
+│ death at about 10:00 PM and notes a single narrow stab wound. The weapon is missing.                       │
+│                                                                                                            │
+│ Suspects (everyone still in the house):                                                                    │
+│   - Colonel Mortimer Vance: a retired cavalry officer who lent the victim money                            │
+│   - Mr. Silas Crane: the family solicitor, recently audited                                                │
+│   - Mr. Jasper Quill: the victim's nephew and heir                                                         │
+│   - Lady Beatrice Ashworth: the victim's sister-in-law, cut out of the will                                │
+│   - Professor Ignatius Wren: an antiquities dealer accused of selling fakes                                │
+│                                                                                                            │
+│ Rooms: Library, Billiard Room, Conservatory, Wine Cellar, Study, Kitchen.                                  │
+│ Find out who did it and with which weapon, then make your accusation. You get one accusation.              │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  · Detective thinks (qwen3-8b-16k) 27.5s  in 761 cache 208 out 758
+    (thinking) Okay, let's tackle this murder case. The victim is Dame Lucinda Grey, found dead in the Study 
+with a stab wound. The weapon is missing. The suspects are Colonel Vance, Mr. Crane, Jasper Quill, Lady 
+Ashworth, and Profess…
+  🕵 inspect_room(Study)
+     → ESTATE INVENTORY EXTRACT: STUDY Catalogue compiled by the estate office; reproduced in full. [001] a 
+framed h…  (3,646 chars)
+  · Detective thinks (qwen3-8b-16k) 33.4s  in 1,979 cache 761 out 863
+    (thinking) Okay, let's see. The victim was found in the Study with a stab wound, and the weapon is 
+missing. The keycard reader by the door is jammed with a hairpin. The inventory of the Study has a lot of 
+items, but the important …
+  🕵 check_keycard_log(Study)
+     → time,badge,room,event,status 9:00 PM,MAINTENANCE-973,Wine Cellar,HEARTBEAT,OK 9:30 
+PM,MAINTENANCE-405,Wine Ce…  (2,367 chars)
+  · Detective thinks (qwen3-8b-16k) 36.4s  in 3,152 cache 1,979 out 888
+    (thinking) Okay, let's see. The victim was found dead in the Study at 11 PM, but the time of death was 
+around 10 PM. The keycard log for the Study shows that the reader had a fault starting at 10 PM. That might 
+mean someone had tr…
+  🕵 interrogate(Mr. Silas Crane)
+     → TRANSCRIPT OF INTERVIEW: MR. SILAS CRANE Interview conducted in the morning room. Present: the 
+detective, a c…  (1,660 chars)
+  · Detective thinks (qwen3-8b-16k) 83.4s  in 3,567 cache 3,152 out 2,262
+    (thinking) Okay, let's break this down. The victim was found dead in the Study at 11 PM, but the time of 
+death was 10 PM. The keycard log for the Study shows that the reader was faulty from 10 PM onward. The 
+decanter was the weapo…
+  🕵 interrogate(Lady Beatrice Ashworth)
+     → TRANSCRIPT OF INTERVIEW: LADY BEATRICE ASHWORTH Interview conducted in the morning room. Present: the 
+detecti…  (1,687 chars)
+  · Detective thinks (qwen3-8b-16k) 105.7s  in 4,002 cache 3,567 out 2,834
+    (thinking) Okay, let me try to figure this out. So, the victim, Dame Lucinda Grey, was found dead in the 
+Study at 11 PM, but the time of death was around 10 PM. The weapon is missing, and the keycard log for the 
+Study shows some e…
+  🕵 accuse(Lady Beatrice Ashworth, cold decanter) [ERROR]
+     → Error: KeyError('cold decanter')  (32 chars)

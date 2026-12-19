@@ -1,0 +1,100 @@
+╭───────────────────────────────────── GUMSHOE · veteran · qwen3-8b-16k ─────────────────────────────────────╮
+│ Case #0007: The Final Toast.                                                                               │
+│ Dame Lucinda Grey was found dead in the Ballroom of Thornfield Hall at 11:00 PM. The coroner puts the time │
+│ of death at about 9:30 PM and notes a heavy blow to the back of the head. The weapon is missing.           │
+│                                                                                                            │
+│ Suspects (everyone still in the house):                                                                    │
+│   - Lady Beatrice Ashworth: the victim's sister-in-law, cut out of the will                                │
+│   - Mrs. Hester Pike: the housekeeper, given notice this morning                                           │
+│   - Colonel Mortimer Vance: a retired cavalry officer who lent the victim money                            │
+│   - Dr. Ambrose Leclerc: the family physician, owed three years of fees                                    │
+│   - Mr. Jasper Quill: the victim's nephew and heir                                                         │
+│                                                                                                            │
+│ Rooms: Wine Cellar, Conservatory, Study, Library, Kitchen, Ballroom.                                       │
+│ Find out who did it and with which weapon, then make your accusation. You get one accusation.              │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  · Detective thinks (qwen3-8b-16k) 16.9s  in 932 cache 208 out 428
+    (thinking) Okay, let's tackle this murder case. The victim, Dame Lucinda Grey, was found dead in the 
+Ballroom with a heavy blow to the back of her head. The weapon is missing, so I need to figure out which room 
+the weapon was last…
+  🕵 check_keycard_log(Ballroom)
+     → Ballroom entries: 9:00 PM Lady Beatrice Ashworth. (Reader stopped logging just before 9:30 PM.)  (95 
+chars)
+  · Detective thinks (qwen3-8b-16k) 5.3s  in 995 cache 932 out 153
+    (thinking) Okay, the keycard log for the Ballroom shows that Lady Beatrice was there at 9:00 PM, but the 
+log stopped just before 9:30 PM, which is when the victim died. Since the log stopped, maybe someone tampered 
+with it. The vi…
+  🕵 inspect_room(Ballroom)
+     → Ballroom: victim's clothing, ash sample. The body of Dame Lucinda Grey lies here. Fibres cling to the 
+victim'…  (223 chars)
+  · Detective thinks (qwen3-8b-16k) 70.0s  in 1,082 cache 995 out 2,080
+    (thinking) Okay, let's see. The victim was found in the Ballroom at 11 PM, but the time of death was 9:30 
+PM. The keycard log for the Ballroom shows Lady Beatrice was there at 9 PM, but the reader stopped logging 
+before 9:30. That…
+      · Forensics Lab thinks (qwen3-8b-16k) 5.6s  in 276 cache 5 out 145
+        (thinking) Okay, the user has sent an ash sample and wants to determine its origin. Let me think about
+the assays I can run. The available assays are fibers, fingerprints, blood, and ash. Since the item is already
+ash, the ash ass…
+      🧪 run_assay(ash sample, ash)
+         → Ash is consistent with Turkish cigarettes.  (42 chars)
+      · Forensics Lab thinks (qwen3-8b-16k) 4.3s  in 321 cache 276 out 128
+        (thinking) Okay, the user sent an ash sample and wants to determine its origin. I need to run the ash 
+assay. Let me check the tools available. The run_assay function takes the assay type and item. So I'll call 
+run_assay with "ash"…
+        “The ash sample is consistent with Turkish cigarettes, indicating the origin is likely linked to 
+Turkish cigarette brands.”
+  🕵 send_to_lab(ash sample, determine origin)
+     → LAB REPORT on the ash sample: The ash sample is consistent with Turkish cigarettes, indicating the 
+origin is …  (151 chars)
+  · Detective thinks (qwen3-8b-16k) 46.1s  in 1,148 cache 1,082 out 1,393
+    (thinking) Okay, let me try to figure this out. So, the victim was found in the Ballroom with a heavy blow
+to the back of the head. The keycard log for the Ballroom shows that Lady Beatrice was there at 9 PM, but the 
+log stopped j…
+  🕵 interrogate(Lady Beatrice Ashworth)
+     → Lady Beatrice Ashworth (dressed in tweed, left-handed, smells faintly of cherry pipe tobacco). 
+Relationship: …  (237 chars)
+  · Detective thinks (qwen3-8b-16k) 38.0s  in 1,244 cache 1,148 out 1,149
+    (thinking) Okay, let's see. The victim was found in the Ballroom with a heavy blow to the back of the 
+head. The keycard log for the Ballroom shows Lady Beatrice was there at 9 PM, but the log stopped before 9:30 
+PM when the death …
+  🕵 check_keycard_log(Conservatory)
+     → The Conservatory has no keycard reader.  (39 chars)
+  · Detective thinks (qwen3-8b-16k) 66.8s  in 1,288 cache 1,244 out 2,007
+    (thinking) Okay, let me piece this together. The victim was found in the Ballroom with a blow to the back 
+of the head. The keycard log for the Ballroom shows Lady Beatrice was there at 9:00 PM, but the log stopped 
+before 9:30 PM. …
+  🕵 accuse(crystal decanter, Lady Beatrice Ashworth)
+     → The Chief Inspector won't sign the warrant yet: nobody has seen the crystal decanter tonight; you never
+found…  (291 chars)
+  · Detective thinks (qwen3-8b-16k) 29.4s  in 1,460 cache 1,288 out 858
+    (thinking) Okay, let's see. The user accused Lady Beatrice Ashworth with the crystal decanter, but the 
+Chief Inspector isn't signing the warrant yet. The main issues are that the decanter hasn't been found in any 
+room, and the oth…
+  🕵 interrogate(Mrs. Hester Pike)
+     → Mrs. Hester Pike (dressed in grey wool, left-handed, smells faintly of Turkish cigarettes). 
+Relationship: the…  (218 chars)
+  · Detective thinks (qwen3-8b-16k) 28.1s  in 1,551 cache 1,460 out 823
+    (thinking) Okay, let me try to figure out what's going on here. The user is playing a detective game where
+they have to solve a murder case. The victim, Dame Lucinda Grey, was found dead in the Ballroom with a heavy 
+blow to the ba…
+  🕵 check_keycard_log(Kitchen)
+     → Kitchen entries: 9:00 PM Dr. Ambrose Leclerc; 9:30 PM Mr. Jasper Quill; 10:00 PM Colonel Mortimer 
+Vance; 10:0…  (193 chars)
+  · Detective thinks (qwen3-8b-16k) 50.7s  in 1,666 cache 1,551 out 1,491
+    (thinking) Okay, let's see. The user is trying to solve a murder case where Dame Lucinda Grey was killed 
+in the Ballroom. The weapon is missing, and the time of death was around 9:30 PM. The key points so far are: 
+1. The Ballroom'…
+  🕵 accuse(Lady Beatrice Ashworth, crystal decanter)
+     → You accuse Lady Beatrice Ashworth with the crystal decanter. The case is closed.  (80 chars)
+╭─────────────────────────────────────────── Case #0007 · veteran ───────────────────────────────────────────╮
+│ WRONG MAN. An innocent goes to the dock.                                                                   │
+│                                                                                                            │
+│ Accused: Lady Beatrice Ashworth with the crystal decanter                                                  │
+│ Truth:   Mrs. Hester Pike with the crystal decanter                                                        │
+│ (Fooled by the red herring.)                                                                               │
+│                                                                                                            │
+│ 361.1s · 9 detective turns · 10 tool calls (0 errors, 0 repeats, 1 lab runs)                               │
+│ tokens in 11,963 (cached 10,189) · out 10,655 · est. cost n/a                                              │
+│ trace https://sentry-org-rg.sentry.io/explore/traces/trace/97a41aeb8bc0482f8af7809cbbb38aa2/               │
+│ conversation case_0007_veteran_b10c09                                                                      │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
