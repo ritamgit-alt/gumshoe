@@ -124,8 +124,10 @@ def classify_failure(case: Case, outcome: str, accusation: dict[str, Any] | None
     if outcome == "solved":
         return None
     if outcome == "no_accusation":
-        surname = case.culprit.split()[-1]
-        return "named_culprit_never_accused" if surname in (final_text or "") else "gave_up"
+        named = named_in_conclusion(case, final_text)
+        if named == case.culprit:
+            return "named_culprit_never_accused"
+        return "named_wrong_suspect_never_accused" if named else "gave_up"
     acc = accusation or {}
     if outcome in ("wrong_suspect", "wrong_both"):
         if acc.get("suspect") == case.red_herring:
@@ -137,8 +139,26 @@ def classify_failure(case: Case, outcome: str, accusation: dict[str, Any] | None
     return "weapon_never_found" if acc.get("weapon") not in toolbox.seen_items else "wrong_weapon"
 
 
+def named_in_conclusion(case: Case, text: str | None) -> str | None:
+    """The one suspect a plain-text answer settles on, or None.
+
+    Reads the conclusion (after the last "answer"/"killer is"/"culprit is",
+    else the last paragraph), not the whole text: a traced run listed the real
+    killer among the suspects it *ruled out*, and a surname match anywhere
+    filed it as "named the culprit"."""
+    text = text or ""
+    low = text.lower()
+    cut = max(low.rfind(m) for m in ("answer", "killer is", "culprit is", "murderer is"))
+    tail = text[cut:] if cut >= 0 else text.strip().split("\n\n")[-1]
+    # Any part of the name counts ("\\boxed{Lady Beatrice}" in one traced run).
+    titles = {"Mr.", "Mrs.", "Miss", "Dr.", "Lady", "Lord", "Sir", "Dame", "Colonel", "Countess", "Professor"}
+    named = [s for s in case.suspects if any(w in tail for w in s.split() if w not in titles)]
+    return named[0] if len(named) == 1 else None
+
+
 FAILURE_TITLES = {
     "named_culprit_never_accused": "Detective named the culprit but never called accuse",
+    "named_wrong_suspect_never_accused": "Detective named the wrong suspect and never called accuse",
     "gave_up": "Detective stopped without an accusation",
     "fooled_by_red_herring": "Detective accused the red herring",
     "accused_without_questioning": "Detective accused a suspect it never questioned",

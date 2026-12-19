@@ -153,7 +153,7 @@ Useful Explore queries (Spans):
 * `avg(gumshoe.total_input_tokens)` by `gumshoe.profile`: the token bill.
 
 Every lost case is also sent as a Sentry **Issue**, fingerprinted by failure mode
-(`named_culprit_never_accused`, `fooled_by_red_herring`, `accused_without_questioning`,
+(`named_culprit_never_accused`, `named_wrong_suspect_never_accused`, `fooled_by_red_herring`, `accused_without_questioning`,
 `weapon_never_found`, …). The Issues stream counts each kind of mistake, and every
 event links to its trace and carries the case context (who was accused, who did it,
 which suspects were questioned, which items were found).
