@@ -40,6 +40,7 @@ def main() -> None:
     ap.add_argument("files", nargs="+")
     ap.add_argument("-o", "--out", default="assets/comparison.png")
     ap.add_argument("--title", default="Rookie vs veteran: the same cases, measured")
+    ap.add_argument("--skip", action="append", default=[], help="leave out a panel (its title starts with this)")
     args = ap.parse_args()
 
     groups: dict[str, list[dict]] = defaultdict(list)
@@ -56,7 +57,7 @@ def main() -> None:
     # rookie first, veteran last, ablations in between
     order.sort(key=lambda k: (0 if k.startswith("rookie\n") else 2 if k.startswith("veteran") else 1))
 
-    metrics = list(METRICS)
+    metrics = [m for m in METRICS if not any(m[0].startswith(x) for x in args.skip)]
     if all(x.get("cost_usd_est") is not None for rows in groups.values() for x in rows):
         metrics.append(COST)
     # A panel where every bar is zero says nothing; keep "solved" even at 0%.

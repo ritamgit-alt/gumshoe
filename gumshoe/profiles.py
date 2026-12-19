@@ -23,6 +23,9 @@ FIX_HELP = {
     "diligence": "the first accusation is pushed back if no weapon was found or alibis are unheard",
     "crosscheck": "an accusation is checked against the evidence the detective collected; contradictions are sent back (up to 3 times)",
     "raw_lab": "send_to_lab also returns the lab's assay results verbatim, not only the lab agent's write-up",
+    "casefile": "an open_case_file tool gathers every room, keycard log, statement and forensic test in code, "
+                "so the model only has to reason over complete evidence",
+    "matchtable": "the case file also lists, for each suspect, which forensic findings they match (needs casefile)",
 }
 
 # The seven fixes the first experiments used. `crosscheck` came later, from
@@ -42,6 +45,8 @@ class Fixes:
     diligence: bool = False
     crosscheck: bool = False
     raw_lab: bool = False
+    casefile: bool = False
+    matchtable: bool = False
 
     def enabled(self) -> list[str]:
         return [k for k, v in asdict(self).items() if v]

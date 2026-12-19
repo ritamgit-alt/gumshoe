@@ -415,3 +415,88 @@ part of a name (test added). Sentry issues already filed keep their
 fingerprints: PYTHON-2 (run 4) and rerun 2's `gave_up` event are both
 mislabeled; the correct label for both is "named the wrong suspect and never
 called accuse".
+
+## 2026-12-19 · `casefile`: evidence gathering moved into code, seeds 100–109
+
+Idea from the leading entry in the challenge (it moved paging into code).
+`open_case_file` searches every room, reads every keycard log, records every
+suspect's appearance and alibi, and runs every forensic test on the scene
+samples and every weapon found, all in code, with no lab agent in between.
+It reports facts only. Profile `veteran+casefile`, qwen3-8b-16k, env bench,
+`results/qwen3-16k-casefile.jsonl`.
+
+| seed | outcome | red herring? | detective's tool calls (from the trace) |
+|---|---|---|---|
+| 100 | wrong suspect | yes | keycard, interrogate, keycard, **case file**, accuse |
+| 101 | wrong suspect | yes | keycard, interrogate, keycard ×2, room, lab, accuse (pushed back), **case file**, accuse |
+| 102 | wrong both | yes | keycard, interrogate, keycard, room, keycard, lab, accuse, accuse (never opened the file) |
+| 103 | wrong suspect | yes | room, keycard, interrogate, keycard, lab, accuse, interrogate, keycard, **case file**, accuse |
+| 104 | **solved** | | room, keycard, room, interrogate ×2, **case file**, accuse |
+| 105 | wrong suspect | | keycard ×3, **case file**, accuse |
+| 106 | wrong suspect | | **case file**, accuse |
+| 107 | **solved** | | keycard, **case file**, accuse |
+| 108 | wrong both | yes | room, keycard, interrogate, keycard, accuse, interrogate ×2, keycard ×2, accuse (never opened the file) |
+| 109 | wrong suspect | | keycard, interrogate, room, keycard, **case file**, accuse |
+
+- **Solved 2 of 10**, the first solved cases in the project (veteran: 0,
+  veteran + crosscheck + raw_lab: 0). Red herring 5 of 10 (veteran 9).
+  Median input tokens 8,451 (veteran 12,214), median 284 s (veteran 337 s),
+  lab agent runs 0.3 per case.
+- **The tool was optional, and 2 runs never used it** (102, 108): they
+  accused, were pushed back once by `diligence`, and insisted.
+- **Complete evidence wasn't enough when the clues were confusable.** For each
+  case, how many of the three clues (fibres, ash, grip) the *accused* matched,
+  and the best match among the other innocent suspects:
+
+  | seed | accused matched | best other innocent |
+  |---|---|---|
+  | 104, 107 (solved) | 3 of 3 | 1 of 3 |
+  | 103, 105, 109 | 2 of 3 | 2 of 3 |
+  | 100, 101, 106 | 1 of 3 | 1–2 of 3 |
+  | 102, 108 (no file) | 0 of 3 | 2 of 3 |
+
+  Both solves were cases where no innocent matched more than one clue. In
+  every case where some innocent matched two, the 8B model lost. Seed 100's
+  last chat span shows it: it lists "left-handed: Mr. Hale and Dr. Leclerc"
+  and "black silk: Lady Beatrice", and never notices that Leclerc (the killer)
+  matches all three.
+- The new Sentry monitor ("Detective accused the red herring", span count
+  over 1 h) opened issue PYTHON-8 on seed 100's run.
+
+## 2026-12-19 · `casefile` + `matchtable`, seeds 100–109
+
+`matchtable` adds one section to the case file: for each suspect, which of
+the three findings (fibres, ash, grip) they match, e.g. "fibres yes, ash yes,
+grip no (2 of 3)". It never names a culprit. Profile
+`veteran+casefile+matchtable`, qwen3-8b-16k, env bench,
+`results/qwen3-16k-matchtable.jsonl`.
+
+| seed | outcome | accused | opened the case file? | trace |
+|---|---|---|---|---|
+| 100 | **solved** | Dr. Ambrose Leclerc | yes | `fa8f5ab5` |
+| 101 | wrong suspect (red herring) | Countess Valentina Moro | no | `850ee072` |
+| 102 | wrong weapon (right killer) | Countess Valentina Moro | no | `4a66f36c` |
+| 103 | wrong both (red herring) | Mr. Rupert Hale | no | `44cc3405` |
+| 104 | **solved** | Colonel Mortimer Vance | yes | `d2e4e22e` |
+| 105 | **solved** | Dr. Ambrose Leclerc | yes (after a pushed-back accusation) | `fbd0d470` |
+| 106 | **solved** | Miss Odette Fairweather | yes | `56513f92` |
+| 107 | **solved** | Mr. Silas Crane | yes | `df851598` |
+| 108 | **solved** | Countess Valentina Moro | yes | `8baa70dc` |
+| 109 | **solved** | Professor Ignatius Wren | yes (after a pushed-back accusation) | `7253a309` |
+
+- **Solved 7 of 10**, real killer 8 of 10, red herring 2 of 10. Median input
+  tokens 10,007, median 280 s, 0 tool errors, 0.6 lab runs per case,
+  7.8 detective turns (veteran: 9.5).
+- **Every run that opened the case file solved it (7 of 7). All three misses
+  never opened it**: they accused from a partial investigation, were pushed
+  back once by `diligence`, investigated a little more and accused again.
+  102 got the killer from the lab's fibre result but guessed the weapon.
+- Same seeds with `casefile` alone: 2 solved. Seed 100 is the clearest pair:
+  without the table it listed the clues and picked the red herring; with the
+  table it accused Leclerc, the only suspect at 3 of 3.
+- Next: make the case file required before `accuse`, and re-run all 10.
+  Not run yet.
+
+Sentry: dashboard "Gumshoe: how the detective did (seeds 100–109)" shows
+these batches next to the earlier ones; its totals (9 solved, 21 red herring,
+50 cases) match the JSONL files.

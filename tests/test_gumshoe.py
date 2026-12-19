@@ -309,3 +309,38 @@ def test_named_in_conclusion_reads_the_answer_not_every_mention() -> None:
     # Traced rerun 8b31b094: first name only, LaTeX-boxed.
     first = ashworth.split()[1]
     assert named_in_conclusion(case, f"**Final Answer:**  \\boxed{{Lady\\ {first}}}") == ashworth
+
+
+def test_casefile_tool_gathers_everything_and_names_nobody():
+    from gumshoe.mystery import generate
+    from gumshoe.profiles import build_fixes
+    from gumshoe.tools import Toolbox
+    case = generate(104)
+    assert "open_case_file" not in [t.name for t in Toolbox(case, build_fixes("veteran")).detective_tools()]
+    tb = Toolbox(case, build_fixes("veteran", ["casefile"]))
+    specs = tb.detective_tools()
+    text = tb.execute(specs, "open_case_file", {}).content
+    for name in case.suspects:
+        assert name in text
+    culprit = case.suspects[case.culprit]
+    assert f"Foreign fibres: {culprit.fabric}" in text
+    assert f"consistent with {culprit.smoke}" in text
+    assert "Positive for human blood" in text
+    assert "Culprit" not in text and "red herring" not in text.lower()
+    # Everything is now collected, so diligence has nothing to push back on.
+    res = tb.execute(specs, "accuse", {"suspect": case.culprit, "weapon": case.weapon, "reasoning": "x"})
+    assert res.terminal and tb.accusation["outcome"] == "solved"
+
+
+def test_matchtable_compares_every_suspect_with_the_findings():
+    from gumshoe.mystery import generate
+    from gumshoe.profiles import build_fixes
+    from gumshoe.tools import Toolbox
+    case = generate(100)
+    plain = Toolbox(case, build_fixes("veteran", ["casefile"]))
+    assert "compares with the forensic findings" not in plain.open_case_file().content
+    tb = Toolbox(case, build_fixes("veteran", ["casefile", "matchtable"]))
+    text = tb.open_case_file().content
+    lines = {ln.split(":")[0][2:]: ln for ln in text.splitlines() if "(3 of 3)" in ln or "of 3)" in ln}
+    assert "(3 of 3)" in lines[case.culprit]
+    assert all("(3 of 3)" not in ln for n, ln in lines.items() if n != case.culprit)

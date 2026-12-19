@@ -188,6 +188,16 @@ class Toolbox:
                 },
                 self.send_to_lab,
             ),
+        ] + ([
+            ToolSpec(
+                "open_case_file",
+                "Collect all the evidence in one go: search every room, read every keycard log, take a "
+                "statement from every suspect, and run every forensic test on the scene samples and on every "
+                "weapon found. Returns the complete case file. Call it once, before you accuse.",
+                {},
+                self.open_case_file,
+            ),
+        ] if self.fixes.casefile else []) + [
             ToolSpec(
                 "accuse",
                 "Make your one and only accusation. This ends the case.",
@@ -396,6 +406,49 @@ class Toolbox:
             f"You accuse {s} with the {w}. The case is closed.",
             terminal=True, data=self.accusation,
         )
+
+    def open_case_file(self) -> ToolResult:
+        """Gather every piece of evidence in code, the way a desk sergeant would.
+
+        Traces showed the detective failing at *collecting* evidence (it tested
+        one sample, skipped a suspect, trusted the first keycard entry), not
+        only at reasoning. This does the collecting deterministically: the same
+        tools the detective has, called on everything, with no lab agent in
+        between. It reports facts only; matching them up is left to the model.
+        """
+        c, f = self.case, self.fixes
+        out = ["CASE FILE", "", "Rooms searched:"]
+        for r in c.rooms:
+            out.append("- " + self.inspect_room(r).content.replace("\n", " "))
+        out += ["", "Keycard logs:"]
+        for r in c.keycard_rooms:
+            out.append("- " + self.check_keycard_log(r).content.replace("\n", " "))
+        out += ["", "Statements and appearance (from interviews):"]
+        for n, s in c.suspects.items():
+            self.interrogated.add(n)
+            company = ", ".join(s.claimed_company) if s.claimed_company else "nobody"
+            out.append(f"- {s.name}: {s.description()}. Says that at {c.murder_time} they were in the "
+                       f"{s.claimed_room} with {company}.")
+        out += ["", "Forensic results (lab bench, verbatim):"]
+        tests = [("victim's clothing", "fibers"), ("ash sample", "ash")]
+        tests += [(w, a) for w in sorted(self.seen_items) if w in WEAPONS for a in ("blood", "fingerprints")]
+        for it, a in tests:
+            res = self._assay(it, a).content
+            self.assay_log.append(f"{a} on the {it}: {res}")
+            out.append(f"- {a} on the {it}: {res}")
+        if f.matchtable:
+            # A traced run had all of this and still didn't intersect the three
+            # clues. Do the comparison in code; leave the conclusion to the model.
+            fnd = self.findings
+            keys = [k for k in ("fabric", "smoke", "hand") if k in fnd]
+            label = {"fabric": "fibres", "smoke": "ash", "hand": "grip"}
+            out += ["", "How each suspect compares with the forensic findings ("
+                    + ", ".join(f"{label[k]}: {fnd[k]}" for k in keys) + "):"]
+            for n, s in c.suspects.items():
+                marks = [f"{label[k]} {'yes' if getattr(s, k) == fnd[k] else 'no'}" for k in keys]
+                hits = sum(getattr(s, k) == fnd[k] for k in keys)
+                out.append(f"- {n}: " + ", ".join(marks) + f"  ({hits} of {len(keys)})")
+        return ToolResult("\n".join(out))
 
     # -- lab tools ---------------------------------------------------------
 

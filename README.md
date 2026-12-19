@@ -1,6 +1,6 @@
 # 🕵️ Gumshoe
 
-![Gumshoe cover: a detective's corkboard](assets/cover.png)
+![Gumshoe cover: My agent never arrested anyone](assets/cover.png)
 
 **A noir detective agent that solves murders it can be graded on, traced end to end with Sentry Agent Tracing.**
 
@@ -85,17 +85,20 @@ turns on seven fixes. Toggle any single one to measure it on its own
 | `nudge` | if the detective stops talking without accusing, the case is lost | the Chief Inspector rings (up to twice) |
 | `diligence` | the first accusation is final | the first accusation is pushed back if the weapon was never found or some alibis were never heard; insisting goes through |
 
-Two more fixes came later, from reading the veteran's traces, so they aren't part
-of the `veteran` profile (that keeps the earlier runs comparable). Turn it on
-with `--profile veteran --fix crosscheck --fix raw_lab`:
+Four more fixes came later, from reading the veteran's traces, so they aren't
+part of the `veteran` profile (that keeps the earlier runs comparable). Turn
+them on with `--fix`, for example `--profile veteran --fix casefile --fix matchtable`:
 
 | Fix | Without | With |
 |---|---|---|
 | `crosscheck` | any accusation is accepted | the accusation is checked against what this run has established (lab results, questioned suspects); contradictions are sent back, up to three times |
 | `raw_lab` | `send_to_lab` returns the lab agent's write-up | the write-up plus the lab bench's assay results, verbatim |
+| `casefile` | the detective gathers evidence one tool call at a time | an `open_case_file` tool searches every room, reads every keycard log, records every suspect, and runs every forensic test, in code |
+| `matchtable` | the case file lists the findings | it also lists which findings each suspect matches (needs `casefile`); it never names a culprit |
 
 Every fix changes only how the facts are delivered, never the facts:
-`crosscheck` only repeats evidence the detective already collected. A rookie
+`crosscheck` only repeats evidence the detective already collected, and
+`casefile` only gathers what the detective's own tools would find. A rookie
 run and a veteran run of the same seed solve the same case.
 
 ## Results
@@ -112,6 +115,17 @@ killer twice instead of never, at about twice the tokens and time. Why, case by
 case, is in [FINDINGS.md](FINDINGS.md).
 
 ![Veteran vs veteran + crosscheck + raw_lab](assets/comparison-crosscheck.png)
+
+Moving the evidence-gathering into code is what worked. With `casefile` the
+veteran solved 2 of 10; with `casefile` and `matchtable`, **7 of 10** (the real
+killer 8 times, the red herring twice), using fewer tokens and less time than
+the plain veteran. Every run that opened the case file solved its case; the
+three misses never opened it.
+
+![Veteran vs each later fix](assets/comparison-casefile.png)
+
+Two scripts re-run these batches: `scripts/run_casefile.sh` and
+`scripts/run_matchtable.sh` (about 5 minutes a case on an M2 Pro).
 
 ## What's in the traces
 
