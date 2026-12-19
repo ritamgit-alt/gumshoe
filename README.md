@@ -198,3 +198,7 @@ The tests run offline. They check that every generated case is solvable both
 ways, that the rookie tools behave as described, and that a run produces the
 expected span tree and attributes, using a capturing transport in place of
 Sentry.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
