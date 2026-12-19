@@ -182,7 +182,8 @@ def main() -> None:
 # Scenes for the casefile fix, added once its screenshots exist.
 EXTRA: list[tuple[str, object, float, str]] = [
     ("image", SC / "15-casefile-trace.png", 6.5, "The fix that worked: one tool gathers every room, statement and lab test in code. Here the detective opens it and accuses the right man."),
-    ("image", A / "comparison-casefile.png", 6.5, "Same 10 cases. Solved: 0, then 2 with the case file, then 7 when the file also lines each suspect up against each clue."),
+    ("image", SC / "16-mustfile-refusal.png", 6.5, "Every miss had skipped the case file. So accuse now refuses until it's read: here it turns a red-herring accusation into the real killer."),
+    ("image", A / "comparison-casefile.png", 6.5, "Same 10 cases. Solved: 0, then 2 with the case file, 7 with a clue table, 10 once reading the file is required."),
 ]
 
 if __name__ == "__main__":

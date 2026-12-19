@@ -270,6 +270,8 @@ def run_case(case: Case, *, backend: Backend, model: str, fixes: Fixes, lab_mode
                 "gumshoe.lab_runs": toolbox.stats["lab_runs"],
                 "gumshoe.pushbacks": toolbox.stats["pushbacks"],
                 "gumshoe.crosschecks": toolbox.stats["crosschecks"],
+                "gumshoe.case_file_opened": toolbox.case_file_opened,
+                "gumshoe.file_refusals": toolbox.stats["file_refusals"],
                 "gumshoe.suspects_interrogated": len(toolbox.interrogated),
                 "gumshoe.detective_turns": det.turns,
                 "gumshoe.total_input_tokens": u.input_tokens,

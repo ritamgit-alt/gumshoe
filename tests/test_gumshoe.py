@@ -344,3 +344,29 @@ def test_matchtable_compares_every_suspect_with_the_findings():
     lines = {ln.split(":")[0][2:]: ln for ln in text.splitlines() if "(3 of 3)" in ln or "of 3)" in ln}
     assert "(3 of 3)" in lines[case.culprit]
     assert all("(3 of 3)" not in ln for n, ln in lines.items() if n != case.culprit)
+
+
+def test_mustfile_refuses_accusations_until_the_case_file_is_open():
+    from gumshoe.mystery import generate
+    from gumshoe.profiles import build_fixes
+    from gumshoe.tools import Toolbox
+    case = generate(101)
+    acc = {"suspect": case.culprit, "weapon": case.weapon, "reasoning": "x"}
+    # Without mustfile, nothing changes.
+    tb = Toolbox(case, build_fixes("veteran", ["casefile"]))
+    assert not tb.execute(tb.detective_tools(), "accuse", acc).data.get("file_refusal")
+    # With it: refused until the file is opened, then the accusation goes through.
+    tb = Toolbox(case, build_fixes("veteran", ["casefile", "mustfile"]))
+    specs = tb.detective_tools()
+    res = tb.execute(specs, "accuse", acc)
+    assert res.data["file_refusal"] and not res.terminal and "open_case_file" in res.content
+    tb.execute(specs, "open_case_file", {})
+    assert tb.case_file_opened
+    res = tb.execute(specs, "accuse", acc)
+    assert res.terminal and tb.accusation["outcome"] == "solved"
+    # And it gives up after two refusals, so a stubborn model can't loop forever.
+    tb = Toolbox(case, build_fixes("veteran", ["casefile", "mustfile"]))
+    specs = tb.detective_tools()
+    for _ in range(2):
+        assert tb.execute(specs, "accuse", acc).data.get("file_refusal")
+    assert not (tb.execute(specs, "accuse", acc).data or {}).get("file_refusal")

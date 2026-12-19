@@ -132,7 +132,8 @@ class Toolbox:
         self.lab_runner = lab_runner
         self._seen: dict[str, ToolResult] = {}
         self.stats = {"calls": 0, "errors": 0, "duplicates": 0, "lab_runs": 0, "pushbacks": 0,
-                      "crosschecks": 0}
+                      "crosschecks": 0, "file_refusals": 0}
+        self.case_file_opened = False
         self.interrogated: set[str] = set()
         # What the lab has actually established in this run, for `crosscheck`.
         # Only results of assays the lab really ran; nothing the agent hasn't seen.
@@ -372,6 +373,16 @@ class Toolbox:
         # Only real weapons. Before this check the lab samples counted too, and
         # a traced run accused someone "with the ash sample" (FINDINGS.md, run 6).
         w = _resolve(weapon, [i for i in c.items if i in WEAPONS], "weapon", self.fixes)
+        # Traces showed every run that opened the case file solved its case, and
+        # every miss skipped it (FINDINGS.md, matchtable batch). So: open it first.
+        if (self.fixes.casefile and self.fixes.mustfile and not self.case_file_opened
+                and self.stats["file_refusals"] < 2):
+            self.stats["file_refusals"] += 1
+            return ToolResult(
+                "The Chief Inspector won't take an accusation until you've read the case file. "
+                "Call open_case_file, then accuse again.",
+                data={"file_refusal": True},
+            )
         if self.fixes.diligence and not self.stats["pushbacks"]:
             gaps = []
             if w not in self.seen_items:
@@ -417,6 +428,7 @@ class Toolbox:
         between. It reports facts only; matching them up is left to the model.
         """
         c, f = self.case, self.fixes
+        self.case_file_opened = True
         out = ["CASE FILE", "", "Rooms searched:"]
         for r in c.rooms:
             out.append("- " + self.inspect_room(r).content.replace("\n", " "))

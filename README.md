@@ -85,7 +85,7 @@ turns on seven fixes. Toggle any single one to measure it on its own
 | `nudge` | if the detective stops talking without accusing, the case is lost | the Chief Inspector rings (up to twice) |
 | `diligence` | the first accusation is final | the first accusation is pushed back if the weapon was never found or some alibis were never heard; insisting goes through |
 
-Four more fixes came later, from reading the veteran's traces, so they aren't
+Five more fixes came later, from reading the veteran's traces, so they aren't
 part of the `veteran` profile (that keeps the earlier runs comparable). Turn
 them on with `--fix`, for example `--profile veteran --fix casefile --fix matchtable`:
 
@@ -95,6 +95,7 @@ them on with `--fix`, for example `--profile veteran --fix casefile --fix matcht
 | `raw_lab` | `send_to_lab` returns the lab agent's write-up | the write-up plus the lab bench's assay results, verbatim |
 | `casefile` | the detective gathers evidence one tool call at a time | an `open_case_file` tool searches every room, reads every keycard log, records every suspect, and runs every forensic test, in code |
 | `matchtable` | the case file lists the findings | it also lists which findings each suspect matches (needs `casefile`); it never names a culprit |
+| `mustfile` | `accuse` works at any time | `accuse` is refused until the case file has been opened, at most twice (needs `casefile`) |
 
 Every fix changes only how the facts are delivered, never the facts:
 `crosscheck` only repeats evidence the detective already collected, and
@@ -117,15 +118,21 @@ case, is in [FINDINGS.md](FINDINGS.md).
 ![Veteran vs veteran + crosscheck + raw_lab](assets/comparison-crosscheck.png)
 
 Moving the evidence-gathering into code is what worked. With `casefile` the
-veteran solved 2 of 10; with `casefile` and `matchtable`, **7 of 10** (the real
-killer 8 times, the red herring twice), using fewer tokens and less time than
-the plain veteran. Every run that opened the case file solved its case; the
-three misses never opened it.
+veteran solved 2 of 10; with `casefile` and `matchtable`, 7 of 10, using fewer
+tokens and less time than the plain veteran. Every run that opened the case
+file solved its case and the three misses never opened it, so `mustfile` makes
+opening it required: **10 of 10**, the red herring never accused.
+
+What 10 of 10 means: in these cases exactly one suspect matches all three clues
+and exactly one weapon has blood on it, so with `matchtable` the code has done
+the deduction and the model only has to read it and act. With every fact but
+no comparison, the same model solved 2 of 10.
 
 ![Veteran vs each later fix](assets/comparison-casefile.png)
 
-Two scripts re-run these batches: `scripts/run_casefile.sh` and
-`scripts/run_matchtable.sh` (about 5 minutes a case on an M2 Pro).
+Three scripts re-run these batches: `scripts/run_casefile.sh`,
+`scripts/run_matchtable.sh` and `scripts/run_mustfile.sh` (about 4–5 minutes a
+case on an M2 Pro).
 
 ## What's in the traces
 

@@ -26,6 +26,7 @@ FIX_HELP = {
     "casefile": "an open_case_file tool gathers every room, keycard log, statement and forensic test in code, "
                 "so the model only has to reason over complete evidence",
     "matchtable": "the case file also lists, for each suspect, which forensic findings they match (needs casefile)",
+    "mustfile": "accuse is refused until the case file has been opened (up to twice; needs casefile)",
 }
 
 # The seven fixes the first experiments used. `crosscheck` came later, from
@@ -47,6 +48,7 @@ class Fixes:
     raw_lab: bool = False
     casefile: bool = False
     matchtable: bool = False
+    mustfile: bool = False
 
     def enabled(self) -> list[str]:
         return [k for k, v in asdict(self).items() if v]

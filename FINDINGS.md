@@ -500,3 +500,29 @@ grip no (2 of 3)". It never names a culprit. Profile
 Sentry: dashboard "Gumshoe: how the detective did (seeds 100–109)" shows
 these batches next to the earlier ones; its totals (9 solved, 21 red herring,
 50 cases) match the JSONL files.
+
+## 2026-12-19 · `mustfile`: accuse refused until the case file is open, seeds 100–109
+
+Every miss in the matchtable batch had skipped the case file, so `mustfile`
+refuses `accuse` until `open_case_file` has run (at most twice). Root spans now
+carry `gumshoe.case_file_opened` and `gumshoe.file_refusals`. Profile
+`veteran+casefile+matchtable+mustfile`, qwen3-8b-16k, env bench,
+`results/qwen3-16k-mustfile.jsonl`.
+
+- **Solved 10 of 10**, red herring 0 of 10. Median input tokens 8,956,
+  median 238 s, 6.8 detective turns, 0.3 lab runs, 0 tool errors.
+- The refusal fired 3 times (Sentry `accuse` spans):
+  - seed 100 (`7a8acd15`): first accusation Mr. Rupert Hale (the red herring),
+    refused, opened the file, accused Dr. Ambrose Leclerc: solved.
+  - seed 108 (`206ea406`): first accusation Mr. Rupert Hale (the red herring),
+    refused, then Countess Valentina Moro: solved.
+  - seed 107 (`47887270`): first accusation was already right (Mr. Silas Crane,
+    crystal decanter); the refusal only cost a turn.
+- The other 7 opened the file on their own; `case_file_opened` is true on all
+  10 root spans.
+- Caveat, checked in code for all ten seeds: the full case file has exactly one
+  suspect at "3 of 3" and one blood-positive weapon. With `matchtable` the
+  deduction is done in code; the model reads and acts. The meaningful
+  model-vs-harness number is `casefile` alone: 2 of 10.
+- Next (not run): cases where two suspects match all three clues, so the
+  keycard logs and alibis have to separate them.
