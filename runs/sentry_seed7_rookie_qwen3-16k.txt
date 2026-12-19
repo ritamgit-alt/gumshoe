@@ -1,0 +1,66 @@
+╭───────────────────────────────────── GUMSHOE · rookie · qwen3-8b-16k ──────────────────────────────────────╮
+│ Case #0007: The Final Toast.                                                                               │
+│ Dame Lucinda Grey was found dead in the Ballroom of Thornfield Hall at 11:00 PM. The coroner puts the time │
+│ of death at about 9:30 PM and notes a heavy blow to the back of the head. The weapon is missing.           │
+│                                                                                                            │
+│ Suspects (everyone still in the house):                                                                    │
+│   - Lady Beatrice Ashworth: the victim's sister-in-law, cut out of the will                                │
+│   - Mrs. Hester Pike: the housekeeper, given notice this morning                                           │
+│   - Colonel Mortimer Vance: a retired cavalry officer who lent the victim money                            │
+│   - Dr. Ambrose Leclerc: the family physician, owed three years of fees                                    │
+│   - Mr. Jasper Quill: the victim's nephew and heir                                                         │
+│                                                                                                            │
+│ Rooms: Wine Cellar, Conservatory, Study, Library, Kitchen, Ballroom.                                       │
+│ Find out who did it and with which weapon, then make your accusation. You get one accusation.              │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  · Detective thinks (qwen3-8b-16k) 20.4s  in 765 out 435
+    (thinking) Okay, let's see. I need to figure out who killed Dame Lucinda Grey in the Ballroom. The weapon 
+is missing, so maybe it's something that wasn't in the room? Wait, the coroner said a heavy blow to the back 
+of the head. So…
+  🕵 inspect_room(Ballroom)
+     → ESTATE INVENTORY EXTRACT: BALLROOM Catalogue compiled by the estate office; reproduced in full. [001] a
+bowl …  (3,622 chars)
+  · Detective thinks (qwen3-8b-16k) 28.8s  in 1,974 cache 765 out 748
+    (thinking) Okay, let's start by understanding the situation. The victim, Dame Lucinda Grey, was found dead
+in the Ballroom with a heavy blow to the back of her head. The time of death is around 9:30 PM, but she was 
+discovered at 1…
+  🕵 check_keycard_log(Ballroom)
+     → time,badge,room,event,status 10:30 PM,Mrs. Hester Pike,Study,ENTRY,OK 9:00 
+PM,MAINTENANCE-762,Kitchen,BATTERY…  (2,511 chars)
+  · Detective thinks (qwen3-8b-16k) 44.7s  in 3,230 cache 1,974 out 1,156
+    (thinking) Okay, let's see. The victim was found dead in the Ballroom at 11 PM, but the time of death was 
+9:30 PM. The keycard log for the Ballroom shows that the reader was jammed with a hairpin around 9:30 PM. That
+might mean so…
+  🕵 interrogate(Lady Beatrice Ashworth)
+     → TRANSCRIPT OF INTERVIEW: LADY BEATRICE ASHWORTH Interview conducted in the morning room. Present: the 
+detecti…  (1,647 chars)
+  · Detective thinks (qwen3-8b-16k) 62.7s  in 3,648 cache 3,230 out 1,699
+    (thinking) Okay, let's see. The victim was found dead in the Ballroom at 11 PM, but the time of death was 
+9:30 PM. The keycard log for the Ballroom shows that the reader was faulty from 9:30 PM. The Ballroom's 
+keycard log entries …
+  🕵 accuse(Lady Beatrice Ashworth, hairpin) [ERROR]
+     → Error: KeyError('hairpin')  (26 chars)
+  · Detective thinks (qwen3-8b-16k) 39.8s  in 3,754 cache 3,648 out 1,092
+    (thinking) Okay, let me try to figure this out. The user tried to accuse Lady Beatrice Ashworth with a 
+hairpin, but there was a KeyError. That means the hairpin isn't recognized as a weapon in the system. Hmm, 
+maybe the weapon isn…
+  🕵 accuse(Lady Beatrice Ashworth, hairpin) [ERROR]
+     → Error: KeyError('hairpin')  (26 chars)
+  · Detective thinks (qwen3-8b-16k) 39.6s  in 3,865 cache 3,754 out 1,096
+    (thinking) Okay, let's see. The user is trying to accuse Lady Beatrice Ashworth with the hairpin as the 
+weapon, but there's a KeyError. That probably means the system doesn't recognize 'hairpin' as a valid weapon. 
+Maybe the weapon…
+  🕵 accuse(Lady Beatrice Ashworth, ash sample)
+     → You accuse Lady Beatrice Ashworth with the ash sample. The case is closed.  (74 chars)
+╭─────────────────────────────────────────── Case #0007 · rookie ────────────────────────────────────────────╮
+│ WRONG ON BOTH COUNTS.                                                                                      │
+│                                                                                                            │
+│ Accused: Lady Beatrice Ashworth with the ash sample                                                        │
+│ Truth:   Mrs. Hester Pike with the crystal decanter                                                        │
+│ (Fooled by the red herring.)                                                                               │
+│                                                                                                            │
+│ 236.2s · 6 detective turns · 6 tool calls (2 errors, 0 repeats, 0 lab runs)                                │
+│ tokens in 17,236 (cached 13,371) · out 6,226 · est. cost n/a                                               │
+│ trace https://sentry-org-rg.sentry.io/explore/traces/trace/570de96a6b8c43f89fc078d84a2578cf/               │
+│ conversation case_0007_rookie_b26204                                                                       │
+╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
