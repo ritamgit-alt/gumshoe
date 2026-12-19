@@ -4,6 +4,8 @@
 
 **A noir detective agent that solves murders it can be graded on, traced end to end with Sentry Agent Tracing.**
 
+▶️ **Demo video (about 1¾ min):** https://youtu.be/LZFc6b0_STI
+
 Gumshoe generates a country-house murder from a seed: a manor, five or six
 suspects, alibis, one lying killer, a hidden weapon, keycard logs and
 forensic clues. A **Detective** agent investigates with tools and hands
