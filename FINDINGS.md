@@ -526,3 +526,19 @@ carry `gumshoe.case_file_opened` and `gumshoe.file_refusals`. Profile
   model-vs-harness number is `casefile` alone: 2 of 10.
 - Next (not run): cases where two suspects match all three clues, so the
   keycard logs and alibis have to separate them.
+
+## 2026-12-19 · Thinking vs action in the final turn
+
+Read the final Detective `chat` span (the one whose tool call is the last
+`accuse`) of every solved run with `matchtable` (7 + 10 = 17 runs).
+
+- **Seed 100, mustfile** (span `83bf3873b5785b0a`, trace `7a8acd15…`): the
+  reasoning part notes "Dr. Leclerc has all three matches", talks itself out of
+  it, and ends "So the conclusion is that Mr. Rupert Hale used the bell-pull
+  rope … Therefore, he's the murderer with the bell-pull rope." The tool call in
+  the same response is `accuse(Dr. Ambrose Leclerc, bell-pull rope)`, reasoning
+  "matches all three forensic clues": solved.
+- That's the only real mismatch. A name-matching check also flagged
+  matchtable seeds 104 and 109, but reading them, the thinking refers to the
+  accused as "the Colonel" and "the Professor": they agree.
+- Seen in Sentry's Conversations view (screenshot 17).
