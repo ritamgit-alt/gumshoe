@@ -73,7 +73,7 @@ window shows up in the token counts".
 
 Common flags: `--provider anthropic|ollama|openai|oracle`, `--model`,
 `--profile rookie|veteran`, `--fix NAME` / `--no-fix NAME`,
-`--difficulty normal|hard`, `--effort low|medium|high`.
+`--difficulty normal|hard|tie|tiebreak`, `--effort low|medium|high`.
 
 ## Rookie vs veteran: the experiment
 
@@ -102,6 +102,7 @@ them on with `--fix`, for example `--profile veteran --fix casefile --fix matcht
 | `casefile` | the detective gathers evidence one tool call at a time | an `open_case_file` tool searches every room, reads every keycard log, records every suspect, and runs every forensic test, in code |
 | `matchtable` | the case file lists the findings | it also lists which findings each suspect matches (needs `casefile`); it never names a culprit |
 | `mustfile` | `accuse` works at any time | `accuse` is refused until the case file has been opened, at most twice (needs `casefile`) |
+| `undecided` | the only way to close a case is `accuse` | `leave_open` closes it with two names, for evidence that fits both equally |
 
 Every fix changes only how the facts are delivered, never the facts:
 `crosscheck` only repeats evidence the detective already collected, and

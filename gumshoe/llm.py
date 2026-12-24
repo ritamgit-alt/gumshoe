@@ -270,7 +270,12 @@ class OracleConversation(Conversation):
         plan.append(("inspect_room", {"room": c.weapon_room}))
         plan.append(("send_to_lab", {"item": "victim's clothing", "request": "fibres?"}))
         plan.append(("send_to_lab", {"item": c.weapon, "request": "blood and prints"}))
-        plan.append(("accuse", {"suspect": c.culprit, "weapon": c.weapon, "reasoning": "oracle"}))
+        if any(t.name == "open_case_file" for t in self.cfg.tools):
+            plan.append(("open_case_file", {}))
+        if c.tied and any(t.name == "leave_open" for t in self.cfg.tools):
+            plan.append(("leave_open", {"suspect_1": c.culprit, "suspect_2": c.double, "reasoning": "oracle"}))
+        else:
+            plan.append(("accuse", {"suspect": c.culprit, "weapon": c.weapon, "reasoning": "oracle"}))
         return plan
 
     def step(self) -> Turn:

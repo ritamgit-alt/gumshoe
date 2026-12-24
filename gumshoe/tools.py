@@ -144,6 +144,7 @@ class Toolbox:
         self.assay_log: list[str] = []
         self.seen_items: set[str] = set()
         self.accusation: dict[str, Any] | None = None
+        self.left_open: dict[str, Any] | None = None
 
     # -- schemas ---------------------------------------------------------
 
@@ -209,7 +210,19 @@ class Toolbox:
                 },
                 self.accuse,
             ),
-        ]
+        ] + ([
+            ToolSpec(
+                "leave_open",
+                "Close your part of the case without an accusation, because the evidence fits two suspects "
+                "equally well and nothing tells them apart. This ends the case.",
+                {
+                    "suspect_1": self._enum(suspects, "One of the two."),
+                    "suspect_2": self._enum(suspects, "The other one."),
+                    "reasoning": {"type": "string", "description": "Why the evidence can't separate them."},
+                },
+                self.leave_open,
+            ),
+        ] if self.fixes.undecided else [])
 
     def lab_tools(self) -> list[ToolSpec]:
         return [
@@ -237,7 +250,7 @@ class Toolbox:
             return ToolResult("Error: arguments must be a JSON object.", is_error=True, error_type="InvalidArguments")
 
         key = name + json.dumps(args, sort_keys=True).lower()
-        if key in self._seen and name != "accuse":
+        if key in self._seen and name not in ("accuse", "leave_open"):
             self.stats["duplicates"] += 1
             if self.fixes.memo:
                 prev = self._seen[key]
@@ -375,9 +388,7 @@ class Toolbox:
         w = _resolve(weapon, [i for i in c.items if i in WEAPONS], "weapon", self.fixes)
         # Traces showed every run that opened the case file solved its case, and
         # every miss skipped it (FINDINGS.md, matchtable batch). So: open it first.
-        if (self.fixes.casefile and self.fixes.mustfile and not self.case_file_opened
-                and self.stats["file_refusals"] < 2):
-            self.stats["file_refusals"] += 1
+        if self._file_unread():
             return ToolResult(
                 "The Chief Inspector won't take an accusation until you've read the case file. "
                 "Call open_case_file, then accuse again.",
@@ -417,6 +428,29 @@ class Toolbox:
             f"You accuse {s} with the {w}. The case is closed.",
             terminal=True, data=self.accusation,
         )
+
+    def _file_unread(self) -> bool:
+        """mustfile: should this answer be refused? Counts the refusal if so."""
+        if (self.fixes.casefile and self.fixes.mustfile and not self.case_file_opened
+                and self.stats["file_refusals"] < 2):
+            self.stats["file_refusals"] += 1
+            return True
+        return False
+
+    def leave_open(self, suspect_1: str, suspect_2: str, reasoning: str) -> ToolResult:
+        a = _resolve(suspect_1, list(self.case.suspects), "suspect", self.fixes)
+        b = _resolve(suspect_2, list(self.case.suspects), "suspect", self.fixes)
+        if a == b:
+            raise ToolError("suspect_1 and suspect_2 must be two different people.")
+        # Same rule as accuse, or "undecided" would be a way to skip the evidence.
+        if self._file_unread():
+            return ToolResult(
+                "The Chief Inspector won't leave a case open until you've read the case file. "
+                "Call open_case_file, then decide.",
+                data={"file_refusal": True},
+            )
+        self.left_open = {"suspects": [a, b], "reasoning": str(reasoning), "outcome": self.case.grade_open(a, b)}
+        return ToolResult(f"The case stays open: {a} or {b}.", terminal=True, data=self.left_open)
 
     def open_case_file(self) -> ToolResult:
         """Gather every piece of evidence in code, the way a desk sergeant would.

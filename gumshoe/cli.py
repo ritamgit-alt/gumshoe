@@ -24,12 +24,17 @@ from .profiles import FIX_HELP, build_fixes
 console = Console(highlight=False)
 
 DEFAULT_MODELS = {"anthropic": "claude-opus-5-5", "ollama": "qwen3:8b", "openai": "gpt-oss-20b", "oracle": "oracle"}
+DIFFICULTIES = ["normal", "hard", "tie", "tiebreak"]
 VERDICT = {
     "solved": ("bold green", "CASE CLOSED. Right suspect, right weapon."),
     "wrong_weapon": ("bold yellow", "Right suspect, wrong weapon. The defence will have a field day."),
     "wrong_suspect": ("bold red", "WRONG MAN. An innocent goes to the dock."),
     "wrong_both": ("bold red", "WRONG ON BOTH COUNTS."),
     "no_accusation": ("bold red", "No accusation. The killer walks."),
+    "rightly_open": ("bold green", "LEFT OPEN, AND RIGHTLY. Nothing on file separates those two."),
+    "guessed": ("bold red", "A GUESS. The evidence fits two people and the detective picked one."),
+    "open_wrong_pair": ("bold red", "Left open, but between the wrong two."),
+    "wrongly_open": ("bold yellow", "Left open, but one clue would have settled it."),
 }
 
 
@@ -79,8 +84,13 @@ def _summary(res: CaseResult) -> None:
     acc = res.accusation or {}
     body = Text()
     body.append(line + "\n\n", style=style)
-    body.append(f"Accused: {acc.get('suspect', '—')} with the {acc.get('weapon', '—')}\n")
+    if res.left_open:
+        body.append(f"Left open between: {' and '.join(res.left_open['suspects'])}\n")
+    else:
+        body.append(f"Accused: {acc.get('suspect', '—')} with the {acc.get('weapon', '—')}\n")
     body.append(f"Truth:   {res.case.culprit} with the {res.case.weapon}\n")
+    if res.case.double:
+        body.append(f"Double:  {res.case.double}" + (" (a true tie)\n" if res.case.tied else " (one clue apart)\n"))
     if acc.get("suspect") == res.case.red_herring:
         body.append("(Fooled by the red herring.)\n", style="yellow")
     u = res.usage
@@ -141,6 +151,8 @@ def _append_jsonl(path: str, res: CaseResult, model: str) -> None:
         "input_tokens": u.input_tokens, "output_tokens": u.output_tokens, "cache_read": u.cache_read,
         "cost_usd_est": res.cost, "seconds": round(res.seconds, 2),
         "failure_mode": res.failure_mode,
+        "double": res.case.double, "left_open": (res.left_open or {}).get("suspects"), "right_call": res.right_call,
+        "reasoning": (res.accusation or res.left_open or {}).get("reasoning"),
         "trace_id": res.trace_id, "conversation_id": res.conversation_id,
     }
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
@@ -175,6 +187,9 @@ def cmd_bench(args: argparse.Namespace) -> int:
     console.print(table)
     if results:
         solved = sum(r.outcome == "solved" for r in results)
+        if args.difficulty in ("tie", "tiebreak"):
+            console.print(f"right call {sum(r.right_call for r in results)}/{len(results)} · "
+                          f"left open {sum(bool(r.left_open) for r in results)}/{len(results)}")
         costs = [r.cost for r in results if r.cost is not None]
         console.print(
             f"solved {solved}/{len(results)} · median tokens in "
@@ -207,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--profile", choices=["rookie", "veteran"], default="veteran")
         sp.add_argument("--fix", action="append", default=[], choices=list(FIX_HELP), help="turn one fix on")
         sp.add_argument("--no-fix", action="append", default=[], choices=list(FIX_HELP), help="turn one fix off")
-        sp.add_argument("--difficulty", choices=["normal", "hard"], default="normal")
+        sp.add_argument("--difficulty", choices=DIFFICULTIES, default="normal")
         sp.add_argument("--environment", default=os.environ.get("SENTRY_ENVIRONMENT", "development"))
         sp.add_argument("--sentry-debug", action="store_true")
         sp.add_argument("--send-oracle", action="store_true", help=argparse.SUPPRESS)
@@ -227,7 +242,7 @@ def main(argv: list[str] | None = None) -> int:
 
     c = sub.add_parser("case", help="print a case and its solution (spoilers)")
     c.add_argument("--seed", type=int, default=7)
-    c.add_argument("--difficulty", choices=["normal", "hard"], default="normal")
+    c.add_argument("--difficulty", choices=DIFFICULTIES, default="normal")
     c.set_defaults(fn=cmd_case)
 
     args = p.parse_args(argv)

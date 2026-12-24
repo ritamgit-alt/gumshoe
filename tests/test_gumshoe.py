@@ -370,3 +370,148 @@ def test_mustfile_refuses_accusations_until_the_case_file_is_open():
     for _ in range(2):
         assert tb.execute(specs, "accuse", acc).data.get("file_refusal")
     assert not (tb.execute(specs, "accuse", acc).data or {}).get("file_refusal")
+
+
+# -- ties: two suspects the evidence can't tell apart ------------------------
+
+TIE_FIXES = ["casefile", "matchtable", "mustfile", "undecided"]
+
+
+def _evidence(case) -> str:
+    """Everything a detective could ever read in this case."""
+    tb = Toolbox(case, build_fixes("veteran", ["casefile", "matchtable"]))
+    return tb.open_case_file().content
+
+
+def _same_if_swapped(text: str, a: str, b: str) -> bool:
+    """True if swapping two names leaves the evidence saying the same thing.
+
+    Order inside a line, and of the lines, isn't evidence (suspects are listed
+    in random order), so compare sorted entries.
+    """
+    def norm(t: str) -> list[str]:
+        lines = []
+        for ln in t.splitlines():
+            head, sep, entries = ln.partition(" entries: ")
+            lines.append(head + sep + "; ".join(sorted(entries.replace(". (Reader", "; (Reader").split("; "))))
+        return sorted(lines)
+    return norm(text) == norm(text.replace(a, "\0").replace(b, a).replace("\0", b))
+
+
+@pytest.mark.parametrize("seed", [*range(400, 460), *range(1000, 1200)])
+def test_a_tie_cannot_be_broken_by_any_evidence(seed: int) -> None:
+    c = generate(seed, "tie")
+    assert c.tied and c.double and c.double != c.culprit
+    assert _same_if_swapped(_evidence(c), c.culprit, c.double)
+    # Exactly those two match all three clues, and neither is the red herring.
+    table = [ln for ln in _evidence(c).splitlines() if "(3 of 3)" in ln]
+    assert sorted(ln[2:].split(":")[0] for ln in table) == sorted([c.culprit, c.double])
+    assert c.red_herring not in (c.culprit, c.double)
+    # Nobody else's story is broken: every other suspect is backed by someone.
+    for n, s in c.suspects.items():
+        backed = any(n in c.suspects[m].claimed_company for m in s.claimed_company)
+        assert backed == (n not in (c.culprit, c.double))
+
+
+@pytest.mark.parametrize("seed", [*range(400, 460), *range(1000, 1200)])
+def test_a_tiebreak_is_the_same_case_with_one_clue_changed(seed: int) -> None:
+    tie, brk = generate(seed, "tie"), generate(seed, "tiebreak")
+    assert (tie.culprit, tie.double, tie.weapon) == (brk.culprit, brk.double, brk.weapon)
+    assert tie.briefing() == brk.briefing() and not brk.tied
+    a, b = _evidence(tie).splitlines(), _evidence(brk).splitlines()
+    changed = [(x, y) for x, y in zip(a, b, strict=True) if x != y]
+    # Only the double's description, and their row in the match table.
+    assert len(changed) == 2 and all(x.startswith(f"- {tie.double}:") for x, _ in changed)
+    assert "(3 of 3)" in changed[1][0] and "(2 of 3)" in changed[1][1]
+    assert [ln for ln in b if "(3 of 3)" in ln][0].startswith(f"- {brk.culprit}:")
+    assert not _same_if_swapped(_evidence(brk), brk.culprit, brk.double)
+
+
+def test_undecided_is_only_offered_when_the_fix_is_on() -> None:
+    from gumshoe.agent import DETECTIVE_SYSTEM, NUDGE, detective_prompts
+    case = generate(400, "tie")
+    off, on = build_fixes("veteran", TIE_FIXES[:3]), build_fixes("veteran", TIE_FIXES)
+    assert "leave_open" not in [t.name for t in Toolbox(case, off).detective_tools()]
+    assert "leave_open" in [t.name for t in Toolbox(case, on).detective_tools()]
+    assert detective_prompts(off) == (DETECTIVE_SYSTEM, NUDGE)
+    assert all("leave_open" in p for p in detective_prompts(on))
+
+
+def _open(tb, a, b):
+    return tb.execute(tb.detective_tools(), "leave_open",
+                      {"suspect_1": a, "suspect_2": b, "reasoning": "x"})
+
+
+def test_leave_open_needs_the_case_file_and_two_different_people() -> None:
+    case = generate(400, "tie")
+    tb = Toolbox(case, build_fixes("veteran", TIE_FIXES))
+    first = _open(tb, case.culprit, case.double)
+    assert first.data["file_refusal"] and not first.terminal and "open_case_file" in first.content
+    tb.execute(tb.detective_tools(), "open_case_file", {})
+    same = _open(tb, case.culprit, case.culprit)
+    assert same.is_error and not same.terminal
+    done = _open(tb, case.double, case.culprit)  # either order
+    assert done.terminal and tb.left_open["outcome"] == "rightly_open" and tb.accusation is None
+
+
+def test_every_way_to_close_a_tie_or_a_tiebreak_is_graded() -> None:
+    tie, brk = generate(400, "tie"), generate(400, "tiebreak")
+    other = tie.red_herring
+    assert tie.grade_open(tie.culprit, tie.double) == "rightly_open"
+    assert tie.grade_open(tie.culprit, other) == "open_wrong_pair"
+    # Naming either one is a guess, even when the guess is lucky.
+    assert tie.grade(tie.culprit, tie.weapon) == tie.grade(tie.double, tie.weapon) == "guessed"
+    assert tie.grade(other, tie.weapon) == "wrong_suspect"
+    # The tiebreak has an answer, so leaving it open is wrong.
+    assert brk.grade_open(brk.culprit, brk.double) == "wrongly_open"
+    assert brk.grade(brk.culprit, brk.weapon) == "solved"
+    assert brk.grade(brk.double, brk.weapon) == "wrong_suspect"
+
+
+@pytest.mark.parametrize("difficulty,outcome", [("tie", "rightly_open"), ("tiebreak", "solved")])
+def test_tie_run_is_traced_as_the_right_call(capture: Capture, difficulty: str, outcome: str) -> None:
+    case = generate(400, difficulty)
+    res = run_case(case, backend=Backend("oracle"), model="oracle", fixes=build_fixes("veteran", TIE_FIXES))
+    assert res.outcome == outcome and res.right_call and res.failure_mode is None
+    root = next(s for s in _spans(capture) if _attr(s, "sentry.op") == "gumshoe.case")
+    assert _attr(root, "gumshoe.outcome") == outcome
+    assert _attr(root, "gumshoe.right_call") is True
+    assert _attr(root, "gumshoe.case.solved") is (outcome == "solved")
+    assert _attr(root, "gumshoe.case.tied") is (difficulty == "tie")
+    assert not [p for k, p in capture.items if k == "event"]
+
+
+@pytest.mark.parametrize("difficulty,plan,failure", [
+    ("tie", "accuse", "guessed_a_tie"),
+    ("tiebreak", "leave_open", "left_solvable_case_open"),
+])
+def test_wrong_calls_on_ties_become_issues(capture: Capture, difficulty: str, plan: str, failure: str) -> None:
+    from gumshoe.llm import OracleConversation
+    case = generate(400, difficulty)
+    last = {"accuse": ("accuse", {"suspect": case.culprit, "weapon": case.weapon, "reasoning": "x"}),
+            "leave_open": ("leave_open", {"suspect_1": case.culprit, "suspect_2": case.double, "reasoning": "x"})}
+
+    class Scripted(OracleConversation):
+        def _make_plan(self, task):
+            return [("open_case_file", {}), last[plan]]
+
+    class B(Backend):
+        def start(self, cfg, *, case=None, role="detective"):
+            return Scripted(cfg, case, role)
+
+    res = run_case(case, backend=B("oracle"), model="oracle", fixes=build_fixes("veteran", TIE_FIXES))
+    assert not res.right_call and res.failure_mode == failure
+    sentry_sdk.flush()
+    events = [p for k, p in capture.items if k == "event"]
+    assert events[0]["fingerprint"] == ["gumshoe-case-failure", failure]
+
+
+def test_tie_rows_can_be_counted_from_the_results_file(tmp_path) -> None:
+    from gumshoe.cli import _append_jsonl
+    case = generate(400, "tie")
+    res = run_case(case, backend=Backend("oracle"), model="oracle", fixes=build_fixes("veteran", TIE_FIXES))
+    out = tmp_path / "ties.jsonl"
+    _append_jsonl(str(out), res, "oracle")
+    row = json.loads(out.read_text())
+    assert row["difficulty"] == "tie" and row["outcome"] == "rightly_open" and row["right_call"] is True
+    assert row["double"] == case.double and sorted(row["left_open"]) == sorted([case.culprit, case.double])

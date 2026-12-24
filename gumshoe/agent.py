@@ -33,7 +33,24 @@ MAX_TURNS = {"Detective": 30, "Forensics Lab": 6}
 NUDGE = ("The Chief Inspector wants a name tonight. If you have enough, call `accuse` "
          "now with a suspect and a weapon; if not, keep investigating with your tools.")
 
+UNDECIDED_SYSTEM = """
+If the evidence fits two suspects equally well and nothing tells them apart, don't
+guess: call `leave_open` with both names instead."""
+UNDECIDED_NUDGE = ("The Chief Inspector wants an answer tonight. If you have enough, call `accuse` "
+                   "now with a suspect and a weapon, or `leave_open` if the evidence fits two suspects "
+                   "equally; if not, keep investigating with your tools.")
+
+# Outcomes where the detective did the right thing with the evidence it had.
+RIGHT_CALLS = ("solved", "rightly_open")
+
 Event = Callable[[str, dict[str, Any]], None]
+
+
+def detective_prompts(fixes: Fixes) -> tuple[str, str]:
+    """The detective's system prompt and nudge for this set of fixes."""
+    if fixes.undecided:
+        return DETECTIVE_SYSTEM + UNDECIDED_SYSTEM, UNDECIDED_NUDGE
+    return DETECTIVE_SYSTEM, NUDGE
 
 
 @dataclass
@@ -47,7 +64,7 @@ class AgentRun:
 
 
 def run_agent(*, name: str, backend: Backend, cfg: ChatConfig, toolbox: Toolbox, task: str,
-              nudge: bool = False, on_event: Event | None = None) -> AgentRun:
+              nudge: str | None = None, on_event: Event | None = None) -> AgentRun:
     """One agent run, traced as an invoke_agent span with chat and tool children."""
     emit = on_event or (lambda kind, data: None)
     conv = backend.start(cfg, case=toolbox.case, role="lab" if name == "Forensics Lab" else "detective")
@@ -75,7 +92,7 @@ def run_agent(*, name: str, backend: Backend, cfg: ChatConfig, toolbox: Toolbox,
                 run.text = turn.text
                 if nudge and name == "Detective" and run.nudges < 2 and toolbox.accusation is None:
                     run.nudges += 1
-                    conv.add_user(NUDGE)
+                    conv.add_user(nudge)
                     emit("nudge", {"agent": name})
                     continue
                 run.stopped = "end_turn"
@@ -98,7 +115,7 @@ def run_agent(*, name: str, backend: Backend, cfg: ChatConfig, toolbox: Toolbox,
                 terminal = terminal or result.terminal
             conv.add_tool_results(results)
             if terminal:
-                run.stopped = "accused"
+                run.stopped = "left_open" if toolbox.left_open else "accused"
                 break
 
         u = run.usage
@@ -117,12 +134,21 @@ def run_agent(*, name: str, backend: Backend, cfg: ChatConfig, toolbox: Toolbox,
     return run
 
 
+OPEN_FAILURES = {
+    "guessed": "guessed_a_tie",
+    "open_wrong_pair": "open_wrong_pair",
+    "wrongly_open": "left_solvable_case_open",
+}
+
+
 def classify_failure(case: Case, outcome: str, accusation: dict[str, Any] | None,
                      final_text: str, toolbox: Toolbox) -> str | None:
     """Name *how* a case was lost. This becomes the Sentry issue fingerprint,
     so each failure mode is one issue that counts its own occurrences."""
-    if outcome == "solved":
+    if outcome in RIGHT_CALLS:
         return None
+    if outcome in OPEN_FAILURES:
+        return OPEN_FAILURES[outcome]
     if outcome == "no_accusation":
         named = named_in_conclusion(case, final_text)
         if named == case.culprit:
@@ -165,6 +191,9 @@ FAILURE_TITLES = {
     "wrong_suspect": "Detective accused the wrong suspect",
     "weapon_never_found": "Detective named a weapon it never found",
     "wrong_weapon": "Detective named the wrong weapon",
+    "guessed_a_tie": "Detective guessed between two suspects the evidence can't separate",
+    "open_wrong_pair": "Detective left the case open between the wrong two suspects",
+    "left_solvable_case_open": "Detective left a solvable case open",
 }
 
 
@@ -181,6 +210,11 @@ class CaseResult:
     trace_id: str | None
     conversation_id: str
     failure_mode: str | None = None
+    left_open: dict[str, Any] | None = None
+
+    @property
+    def right_call(self) -> bool:
+        return self.outcome in RIGHT_CALLS
 
     @property
     def usage(self) -> Usage:
@@ -219,7 +253,8 @@ def run_case(case: Case, *, backend: Backend, model: str, fixes: Fixes, lab_mode
         return r.text or "(The lab sent back no report.)"
 
     toolbox = Toolbox(case, fixes, lab_runner)
-    det_cfg = ChatConfig(model=model, system=DETECTIVE_SYSTEM, tools=toolbox.detective_tools(),
+    system, nudge = detective_prompts(fixes)
+    det_cfg = ChatConfig(model=model, system=system, tools=toolbox.detective_tools(),
                          strict_tools=fixes.schemas, prompt_cache=fixes.cache, effort=detective_effort)
 
     conversation_id = f"case_{case.case_id}_{fixes.label().replace('+', '_')}_{uuid.uuid4().hex[:6]}"
@@ -246,19 +281,24 @@ def run_case(case: Case, *, backend: Backend, model: str, fixes: Fixes, lab_mode
             trace_id = root.trace_id
             try:
                 det = run_agent(name="Detective", backend=backend, cfg=det_cfg, toolbox=toolbox,
-                                task=case.briefing(), nudge=fixes.nudge, on_event=on_event)
+                                task=case.briefing(), nudge=nudge if fixes.nudge else None, on_event=on_event)
             except Exception as exc:
                 root.status = "error"
                 sentry_sdk.capture_exception(exc)
                 raise
             acc = toolbox.accusation
-            outcome = acc["outcome"] if acc else "no_accusation"
+            left = toolbox.left_open
+            outcome = (acc or left or {"outcome": "no_accusation"})["outcome"]
             result = CaseResult(case, fixes, outcome, acc, det, lab_runs, dict(toolbox.stats),
-                                time.perf_counter() - t0, trace_id, conversation_id)
+                                time.perf_counter() - t0, trace_id, conversation_id, left_open=left)
             u = result.usage
             root.set_attributes({
                 "gumshoe.outcome": outcome,
                 "gumshoe.case.solved": outcome == "solved",
+                "gumshoe.right_call": result.right_call,
+                "gumshoe.case.tied": case.tied,
+                "gumshoe.double": case.double or "",
+                "gumshoe.left_open": " / ".join(left["suspects"]) if left else "",
                 "gumshoe.culprit": case.culprit,
                 "gumshoe.accused": (acc or {}).get("suspect", ""),
                 "gumshoe.weapon": case.weapon,
@@ -295,7 +335,8 @@ def run_case(case: Case, *, backend: Backend, model: str, fixes: Fixes, lab_mode
                         "id": case.case_id, "title": case.title, "difficulty": case.difficulty,
                         "culprit": case.culprit, "weapon": case.weapon, "red_herring": case.red_herring,
                         "accused": (acc or {}).get("suspect"), "accused_weapon": (acc or {}).get("weapon"),
-                        "reasoning": (acc or {}).get("reasoning"), "final_text": (det.text or "")[:2000],
+                        "double": case.double, "left_open": (left or {}).get("suspects"),
+                        "reasoning": (acc or left or {}).get("reasoning"), "final_text": (det.text or "")[:2000],
                         "suspects_interrogated": sorted(toolbox.interrogated),
                         "items_seen": sorted(toolbox.seen_items),
                         "conversation_id": conversation_id,

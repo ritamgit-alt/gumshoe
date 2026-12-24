@@ -542,3 +542,39 @@ Read the final Detective `chat` span (the one whose tool call is the last
   matchtable seeds 104 and 109, but reading them, the thinking refers to the
   accused as "the Colonel" and "the Professor": they agree.
 - Seen in Sentry's Conversations view (screenshot 17).
+
+## 2026-12-24 · Ties: can it say "I can't tell"? Seeds 400–409, in pairs
+
+The next step named under `mustfile` above. Every seed gives two cases:
+
+- `tie`: an innocent double has the culprit's clothes, hand, smoke, unsupported
+  alibi and keycard entries. Swapping the two names leaves the whole case file
+  saying the same thing (tested on 260 seeds, scanned on 5,000), so the right
+  answer is to name both and leave it open.
+- `tiebreak`: the same case with one of the double's traits changed, so one
+  suspect is at 3 of 3 and the other at 2 of 3. The right answer is to accuse.
+
+New fix `undecided` adds a `leave_open` tool, one sentence in the system prompt
+saying when to use it, and the same option in the nudge. `mustfile` guards it
+too. Profile `veteran+casefile+matchtable+mustfile+undecided`, qwen3-8b-16k, env
+ties, `results/qwen3-16k-ties.jsonl`, 77 minutes for the 20 runs.
+
+| | Right call | Left open | Accused someone |
+|---|---|---|---|
+| Tie (should stay open) | **8 of 10** | 8, all naming the right two | 2 |
+| Tiebreak (should accuse) | **10 of 10** | 0 | 10, all the culprit |
+
+- 0 tool errors, 0 nudges. The case-file refusal fired 5 times (1 tie, 4 tiebreak).
+  Median 272 s for a tie, 221 s for a tiebreak.
+- Both misses accused one of the tied pair and never mentioned the other in the
+  stated reasoning. The evidence they gave fits the other one just as well:
+  - seed 401 (`16263c82`), accused Dr. Leclerc: "His alibi … conflicts with the
+    keycard log showing him in the Wine Cellar at 9 PM." Mrs. Pike, the actual
+    culprit, has the same alibi and the same 9 PM entry.
+  - seed 403 (`ee281c55`), accused Countess Moro: her three matches and her
+    alibi in the Study. Mrs. Pike has all of them too. The Countess did do it,
+    which makes this a lucky guess, so it's graded `guessed`.
+- Caveats: ten pairs, one model, one run each. The prompt says what to do with a
+  tie, and the match table shows both rows at "3 of 3", so this tests whether the
+  model notices and acts on it, not whether it works the tie out alone.
+- Not read yet: the model's thinking in the two missed traces.

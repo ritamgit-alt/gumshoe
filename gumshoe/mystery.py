@@ -16,6 +16,14 @@ A case can be solved two independent ways:
 On "hard" difficulty one innocent also lies about their whereabouts (for a
 reason unrelated to the murder), so alibis alone give two liars and the
 detective needs the lab, or the keycard log, to tell them apart.
+
+Two more difficulties come in pairs, one of each per seed:
+
+* "tie": a hard case where an innocent double matches the culprit on every
+  clue. Same clothes, hand and smoke, same unsupported alibi, same keycard
+  entries. No evidence separates them, so the right answer is to say so.
+* "tiebreak": the same case with one of the double's traits changed, so
+  exactly one suspect matches everything and the case can be solved again.
 """
 
 from __future__ import annotations
@@ -116,6 +124,10 @@ class Case:
     keycard_rooms: list[str]
     keycard_log: list[tuple[str, str, str]]  # (time, suspect, room)
     red_herring: str | None = None
+    # "tie" and "tiebreak" only: the innocent who looks like the culprit, and
+    # whether anything at all tells the two apart.
+    double: str | None = None
+    tied: bool = False
 
     @property
     def case_id(self) -> str:
@@ -142,6 +154,8 @@ class Case:
     def grade(self, suspect: str | None, weapon: str | None) -> str:
         if suspect is None:
             return "no_accusation"
+        if self.tied and suspect in (self.culprit, self.double):
+            return "guessed"  # nothing in the evidence could have told them which
         right_s = suspect == self.culprit
         right_w = weapon == self.weapon
         if right_s and right_w:
@@ -151,6 +165,12 @@ class Case:
         if right_w:
             return "wrong_suspect"
         return "wrong_both"
+
+    def grade_open(self, a: str, b: str) -> str:
+        """Grade "it could be either of these two" instead of an accusation."""
+        if not self.tied:
+            return "wrongly_open"
+        return "rightly_open" if {a, b} == {self.culprit, self.double} else "open_wrong_pair"
 
 
 def _unique_combo(culprit: Suspect, others: list[Suspect]) -> bool:
@@ -166,9 +186,26 @@ def _unique_combo(culprit: Suspect, others: list[Suspect]) -> bool:
     return shared >= 2
 
 
+def _keycard_log(suspects: list[Suspect], keycard_rooms: list[str], murder_room: str,
+                 murder_slot: int) -> list[tuple[str, str, str]]:
+    log: list[tuple[str, str, str]] = []
+    for s in suspects:
+        prev = None
+        for slot, room in enumerate(s.whereabouts):
+            if room != prev and room in keycard_rooms:
+                if room == murder_room and slot >= murder_slot:
+                    continue  # reader jammed from just before the murder
+                log.append((TIMES[slot], s.name, room))
+            prev = room
+    log.sort(key=lambda e: (TIMES.index(e[0]), e[2], e[1]))
+    return log
+
+
 def generate(seed: int, difficulty: str = "normal") -> Case:
+    if difficulty in ("tie", "tiebreak"):
+        return _with_double(generate(seed, "hard"), tied=difficulty == "tie")
     if difficulty not in ("normal", "hard"):
-        raise ValueError("difficulty must be 'normal' or 'hard'")
+        raise ValueError("difficulty must be 'normal', 'hard', 'tie' or 'tiebreak'")
     rng = random.Random(seed)
     n_suspects = 5 if difficulty == "normal" else 6
     rooms = rng.sample(ROOMS, 6 if difficulty == "normal" else 7)
@@ -263,16 +300,7 @@ def generate(seed: int, difficulty: str = "normal") -> Case:
     # jammed, which is itself a clue.
     keycard_rooms = sorted(set(rng.sample(other_rooms, 2)) | {murder_room}
                            | ({"Wine Cellar"} if "Wine Cellar" in rooms else set()))
-    log: list[tuple[str, str, str]] = []
-    for s in suspects:
-        prev = None
-        for slot, room in enumerate(s.whereabouts):
-            if room != prev and room in keycard_rooms:
-                if room == murder_room and slot >= murder_slot:
-                    continue  # reader jammed from just before the murder
-                log.append((TIMES[slot], s.name, room))
-            prev = room
-    log.sort(key=lambda e: (TIMES.index(e[0]), e[2], e[1]))
+    log = _keycard_log(suspects, keycard_rooms, murder_room, murder_slot)
 
     return Case(
         seed=seed, difficulty=difficulty,
@@ -284,6 +312,58 @@ def generate(seed: int, difficulty: str = "normal") -> Case:
     )
 
 
+def _with_double(case: Case, tied: bool) -> Case:
+    """Turn a hard case's lying innocent into the culprit's double.
+
+    Works on a finished hard case, so hard cases themselves don't change. The
+    random choices come from their own generator and are the same for both
+    kinds, which is what makes "tie" and "tiebreak" differ by one trait only.
+    """
+    rng = random.Random(f"double:{case.seed}")
+    people = case.suspects
+    culprit = people[case.culprit]
+    double = next(s for s in people.values() if s.secret)
+    others = [s for s in people.values() if s is not culprit and s is not double]
+
+    # Where the double really was: alone, in a room with no reader.
+    taken = {case.murder_room, case.weapon_room, "Wine Cellar"} | {s.claimed_room for s in people.values()}
+    hideaway = rng.choice([r for r in case.rooms if r not in taken])
+    case.keycard_rooms = [r for r in case.keycard_rooms if r != hideaway]
+    double.secret = f"was alone in the {hideaway} and won't say why"
+
+    # The log never shows a killer going back to the room they came from (the
+    # jammed reader's half-hour is skipped), but it would show the double doing
+    # it. So in these cases the killer comes to the murder from somewhere else.
+    before = case.murder_slot - 1
+    if culprit.whereabouts[before] == case.weapon_room:
+        culprit.whereabouts[before] = rng.choice(
+            [r for r in case.rooms if r not in (case.murder_room, case.weapon_room)])
+
+    # Same story, same movements. Only the murder half-hour differs, and
+    # neither the jammed reader nor the hideaway recorded it.
+    double.claimed_room = culprit.claimed_room
+    double.claimed_company = list(culprit.claimed_company)
+    double.whereabouts = list(culprit.whereabouts)
+    double.whereabouts[case.murder_slot] = hideaway
+
+    double.fabric, double.hand, double.smoke = culprit.fabric, culprit.hand, culprit.smoke
+    trait, options = rng.choice([("fabric", FABRICS), ("hand", HANDS), ("smoke", SMOKES)])
+    different = rng.choice([o for o in options if o != getattr(culprit, trait)])
+    if not tied:
+        setattr(double, trait, different)
+
+    # The red herring has to be someone else.
+    if case.red_herring == double.name:
+        herring = rng.choice(others)
+        herring.whereabouts[before] = case.murder_room
+        case.red_herring = herring.name
+
+    case.keycard_log = _keycard_log(list(people.values()), case.keycard_rooms, case.murder_room, case.murder_slot)
+    case.difficulty = "tie" if tied else "tiebreak"
+    case.double, case.tied = double.name, tied
+    return case
+
+
 def spoilers(case: Case) -> str:
     """Plain-text solution, for the `case` CLI command and for debugging."""
     lines = [
@@ -292,6 +372,9 @@ def spoilers(case: Case) -> str:
         f"Murder: {case.murder_room} at {case.murder_time}",
         f"Red herring: {case.red_herring}",
     ]
+    if case.double:
+        lines.append(f"Double: {case.double}" + (" (no evidence separates them: leave it open)" if case.tied
+                                                 else " (one clue separates them)"))
     for s in case.suspects.values():
         tag = " <- CULPRIT" if s.name == case.culprit else (" <- secret: " + s.secret if s.secret else "")
         lines.append(
