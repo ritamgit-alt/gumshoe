@@ -577,4 +577,22 @@ ties, `results/qwen3-16k-ties.jsonl`, 77 minutes for the 20 runs.
 - Caveats: ten pairs, one model, one run each. The prompt says what to do with a
   tie, and the match table shows both rows at "3 of 3", so this tests whether the
   model notices and acts on it, not whether it works the tie out alone.
-- Not read yet: the model's thinking in the two missed traces.
+- **What the traces add** (final Detective `chat` span of each run):
+  - Both misses had noticed the tie. Seed 403 (span `839803d5`, screenshot 18):
+    "So both have 3 of 3", "Since the evidence fits both equally, maybe I should
+    leave it open between them", then "she has a motive, I'll go with her". A few
+    lines earlier it had given Mrs. Pike a possible motive too ("being let go").
+    Killer and weapon are both right, so a plain solved / not solved score would
+    have passed it.
+  - Seed 401 (span `8f604b8c`): "The forensic evidence matches both Dr. Leclerc
+    and Mrs. Pike". It also repeats that the log puts Mrs. Pike in the Kitchen at
+    9 PM. The log says Wine Cellar, the same as Dr. Leclerc. The span is cut at
+    my 12,000-character limit (15,466 characters of thinking), so the last step
+    of that decision isn't recorded.
+  - One tiebreak did try "undecided" too early. Seed 408 called `leave_open` on
+    Mrs. Pike and Dr. Leclerc before reading the case file. It was refused, read
+    the file and accused the right person. Neither name was one of the pair.
+  - The other 4 refusals were accusations, and all 4 named the red herring
+    (seeds 401 tie, 402, 404 and 406 tiebreak).
+  - Ties take more thinking: the final step was longer on the tie than on its
+    tiebreak in 10 of 10 pairs (median 2,967 vs 1,890 output tokens).
